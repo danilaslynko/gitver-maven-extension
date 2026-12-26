@@ -1,0 +1,11 @@
+.settings/
+target/
+.classpath
+.project
+.checkstyle
+.idea/
+*.iml
+.m2/
+.*-pom.xml
+vscode/*.vsix
+__pycache__/

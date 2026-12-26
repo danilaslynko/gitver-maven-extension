@@ -1,0 +1,20 @@
+{
+  "name": "vscode-gitver",
+  "displayName": "gitver для VS Code",
+  "description": "Перезагружает Maven-проекты в Java Language Server, когда gitver-extension меняет версию модулей (новый тег после checkout или rebase): без этого зависимости между модулями уходят на несуществующие jar'ы в ~/.m2. Импортирует модули, появившиеся после checkout, и удаляет исчезнувшие",
+  "version": "0.1.0",
+  "publisher": "gitver",
+  "license": "UNLICENSED",
+  "private": true,
+  "keywords": ["gitver", "maven", "java"],
+  "categories": ["Other"],
+  "engines": { "vscode": "^1.80.0" },
+  "extensionDependencies": ["redhat.java"],
+  "activationEvents": ["workspaceContains:.mvn/gitver.xml"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "gitver.reloadProjects", "title": "Перезагрузить все Maven-проекты", "category": "gitver" }
+    ]
+  }
+}

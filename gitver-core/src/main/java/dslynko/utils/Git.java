@@ -1,0 +1,147 @@
+package dslynko.utils;
+
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.util.function.Consumer;
+
+@Slf4j
+public class Git {
+    @Getter
+    private final File root;
+
+    public Git(File root) {
+        for (var current = root; current != null; current = current.getParentFile()) {
+            var gitDir = new File(current, ".git");
+            if (gitDir.isDirectory()) {
+                this.root = current;
+                return;
+            }
+            if (isGitDirLink(gitDir)) {
+                log.debug("found linked git directory - worktree or submodule root={}", current);
+                this.root = current;
+                return;
+            }
+        }
+        throw new RuntimeException("Could not find git repository for " + root);
+    }
+
+    /**
+     * В git worktree и в submodule <code>.git</code> - это не каталог, а файл со ссылкой
+     * <code>gitdir: /path/to/real/git/dir</code>.
+     */
+    private static boolean isGitDirLink(File gitDir) {
+        if (!gitDir.isFile()) {
+            return false;
+        }
+        try {
+            return Files.readString(gitDir.toPath()).stripLeading().startsWith("gitdir:");
+        } catch (Exception e) {
+            log.debug("could not read git directory link file={}", gitDir, e);
+            return false;
+        }
+    }
+
+    public int execute(String... args) {
+        try {
+            var command = buildCommand(args);
+            log.debug("command: {}", String.join(" ", command));
+
+            var process = Runtime.getRuntime().exec(command, null, root);
+            return process.waitFor();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to execute git command: " + String.join(" ", args), e);
+        }
+    }
+
+    public void consumeLines(Consumer<String> func, String... args) {
+        try {
+            var command = buildCommand(args);
+            log.debug("command: {}", String.join(" ", command));
+
+            var process = Runtime.getRuntime().exec(command, null, root);
+
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    try {
+                        func.accept(line);
+                    } catch (Exception e) {
+                        log.error("Error processing line: {}", line, e);
+                        throw new RuntimeException("Error processing git command output", e);
+                    }
+                }
+            }
+
+            var errorOutput = new StringBuilder();
+            try (BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
+                String line;
+                while ((line = errorReader.readLine()) != null) {
+                    errorOutput.append(line).append("\n");
+                }
+            }
+
+            var stderr = errorOutput.toString().trim();
+            int exitCode = process.waitFor();
+            if (exitCode != 0) {
+                throw new RuntimeException("Git command failed: " + String.join(" ", args) +
+                    "\nExit code: " + exitCode + (!errorOutput.isEmpty() ? "\nError details: " + stderr : ""));
+            } else if (!stderr.isEmpty()) {
+                log.warn(stderr);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to execute git command: " + String.join(" ", args), e);
+        }
+    }
+
+    public String executeAndGetOutput(String... args) {
+        var sb = new StringBuilder();
+        consumeLines(line -> {
+            if (!sb.isEmpty()) {
+                sb.append("\n");
+            }
+            sb.append(line);
+            log.debug(line);
+        }, args);
+        return sb.toString();
+    }
+
+    private String[] buildCommand(String... args) {
+        var command = new String[args.length + 3];
+        command[0] = "git";
+        command[1] = "-C";
+        command[2] = root.getAbsolutePath();
+        System.arraycopy(args, 0, command, 3, args.length);
+        return command;
+    }
+
+    public static Git init(File directory) {
+        try {
+            var command = new String[]{"git", "init", directory.getAbsolutePath()};
+            log.debug("command: {}", String.join(" ", command));
+
+            var process = Runtime.getRuntime().exec(command);
+            int exitCode = process.waitFor();
+
+            if (exitCode != 0) {
+                var errorOutput = new StringBuilder();
+                try (BufferedReader errorReader = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
+                    String line;
+                    while ((line = errorReader.readLine()) != null) {
+                        errorOutput.append(line).append("\n");
+                    }
+                }
+                throw new RuntimeException("Failed to initialize git repository in " + directory +
+                    "\nExit code: " + exitCode + "\nError: " + errorOutput.toString().trim());
+            }
+
+            return new Git(directory);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to initialize git repository in " + directory, e);
+        }
+    }
+}

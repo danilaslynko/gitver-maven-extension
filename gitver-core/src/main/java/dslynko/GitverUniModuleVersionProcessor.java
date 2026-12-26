@@ -1,22 +1,15 @@
 package dslynko;
 
 import com.github.zafarkhaja.semver.Version;
-import com.google.common.collect.Lists;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.maven.model.Model;
 import org.codehaus.plexus.util.StringUtils;
 import dslynko.config.Config;
 import dslynko.config.SessionConfig;
-import dslynko.utils.ConfigUtils;
 import dslynko.utils.Git;
 import dslynko.utils.GitLogEntry;
-import dslynko.utils.GroupArtifactVersion;
-import dslynko.utils.PomUtils;
 
-import java.io.File;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,44 +33,11 @@ public class GitverUniModuleVersionProcessor {
     private final Config config;
     private final SessionConfig sessionConfig;
 
-    private Map<String, GitverMavenModuleInfo> mavenModules;
-    @Getter
-    private GitverMavenModuleInfo root;
-
-    public GitverUniModuleVersionProcessor(Git git, Config config, SessionConfig sessionConfig, GitverMavenModulesTraverser modulesTraverser, Model model) {
-        var projectRoot = ConfigUtils.findProjectRoot(model.getPomFile());
-
-        this.git = git;
-        this.config = config;
-        this.sessionConfig = sessionConfig;
-
-        this.mavenModules = modulesTraverser.traverseModules(model);
-        this.root = findRoot(projectRoot);
-    }
-
-    private GitverMavenModuleInfo findRoot(File projectRoot) {
-        var rootId = config.getUniVersionRoot();
-        if (StringUtils.isEmpty(rootId)) {
-            var rootPom = projectRoot;
-            if (rootPom.isDirectory()) {
-                rootPom = new File(rootPom, "pom.xml");
-            }
-            if (!rootPom.isFile()) {
-                throw new RuntimeException("Did not found pom.xml in " + projectRoot.getAbsolutePath());
-            }
-            var root = PomUtils.readModel(rootPom);
-            rootId = GroupArtifactVersion.of(root).getShort();
-        }
-
-        var root = mavenModules.get(rootId);
-        if (root == null) {
-            throw new RuntimeException("Project " + rootId + " should be used in unified version calculation but is not managed by gitver-extension");
-        }
-        return root;
-    }
+    private final Map<String, GitverModule> modules;
+    private final GitverModule root;
 
     private GitLogEntry readLastCommit() {
-        var args = Lists.newArrayList("log", "--no-merges", "--pretty=format:%x00%at%x00%H%x00%an%x00%ae%x00%s", "-1", "--", ".");
+        var args = new ArrayList<>(List.of("log", "--no-merges", "--pretty=format:%x00%at%x00%H%x00%an%x00%ae%x00%s", "-1", "--", "."));
         config.getExcludePaths().stream().map(":!"::concat).forEach(args::add);
         var line = git.executeAndGetOutput(args.toArray(new String[0]));
         if (line.startsWith("\0")) {
@@ -95,56 +55,34 @@ public class GitverUniModuleVersionProcessor {
         }
     }
 
-    private List<String> readChangedFiles() {
-        var result = new ArrayList<String>();
-        git.consumeLines(line -> {
-            log.debug(line);
-            if (!line.isEmpty()) {
-                if (line.length() > 3) {
-                    var filename = line.substring(3);
-                    if (filename.contains(" -> ")) {
-                        for (var split : filename.split(" -> ")) {
-                            result.add(ConfigUtils.unquote(split));
-                        }
-                    } else {
-                        result.add(ConfigUtils.unquote(filename));
-                    }
-                }
-            }
-        }, "status", "--porcelain", "--untracked-files=no");
-        return result;
-    }
-
     public Map<String, GitverVersionedModuleInfo> processModules() {
         var versionedModules = new HashMap<String, GitverVersionedModuleInfo>();
         var versionedRoot = computeRootVersion();
-        mavenModules.forEach((gav, module) -> versionedModules.put(gav, versionedRoot.withModule(module).withOriginalPomFile(module.getModel().getPomFile())));
+        modules.forEach((gav, module) -> versionedModules.put(gav, versionedRoot.withModule(module)));
         return versionedModules;
     }
 
     private GitverVersionedModuleInfo computeRootVersion() {
-        log.debug("{}: computing module version", root.getGroupAndArtifact());
+        log.debug("{}: computing module version", root.id());
 
-        var changedFiles = readChangedFiles();
+        var changedFiles = git.changedFiles();
         var changedOpt = changedFiles.stream()
-                .map(ConfigUtils::fixPath)
+                .map(Git::fixPath)
                 .filter(changedFile -> config.getExcludePaths().stream().noneMatch(changedFile::startsWith))
                 .findFirst();
 
         var lastCommit = GitLogEntry.EMPTY;
         var changed = changedOpt.isPresent();
         if (changed) {
-            log.debug("{}: file {} was changed, assuming module is changed", root.getGroupAndArtifact(), changedOpt.get());
+            log.debug("{}: file {} was changed, assuming module is changed", root.id(), changedOpt.get());
         } else {
             lastCommit = readLastCommit();
         }
-        root.setLastCommit(lastCommit);
 
         var lastReleased = getLastReleased();
         var versionedRoot = new GitverVersionedModuleInfo()
                 .setModule(root)
-                .setLastCommit(lastCommit)
-                .setOriginalPomFile(root.getModel().getPomFile());
+                .setLastCommit(lastCommit);
 
         if (lastReleased == null) {
             var currentVersion = sessionConfig.isRelease() || StringUtils.isEmpty(config.getSnapshotSuffix()) ?
@@ -165,7 +103,7 @@ public class GitverUniModuleVersionProcessor {
                 changed = !lastReleased.commit.equals(lastCommit.getHash());
                 if (changed) {
                     log.debug("{}: module last commit is {}, but last tagged commit is {}:{}, assuming module is changed",
-                            root.getGroupAndArtifact(), lastCommit.getHash(), lastReleased.commit, lastReleased.tag);
+                            root.id(), lastCommit.getHash(), lastReleased.commit, lastReleased.tag);
                 }
             }
 
@@ -184,16 +122,16 @@ public class GitverUniModuleVersionProcessor {
             }
         }
 
-        log.debug("{}: {}", root.getGroupAndArtifact(), versionedRoot);
+        log.debug("{}: {}", root.id(), versionedRoot);
         return versionedRoot;
     }
 
     private VersionWithGitInfo getLastReleased() {
         var searchPattern = GitverVersionedModuleInfo.convertFormatToPattern(config.getTagFormat(), Map.of(
-                "artifactId", Pattern.quote(root.getGav().getArtifactId()),
-                "project.artifactId", Pattern.quote(root.getGav().getArtifactId()),
-                "groupId", Pattern.quote(root.getGav().getGroupId()),
-                "project.groupId", Pattern.quote(root.getGav().getGroupId())
+                "artifactId", Pattern.quote(root.artifactId()),
+                "project.artifactId", Pattern.quote(root.artifactId()),
+                "groupId", Pattern.quote(root.groupId()),
+                "project.groupId", Pattern.quote(root.groupId())
         ));
 
         var code = git.execute("rev-parse", "HEAD");
@@ -220,7 +158,7 @@ public class GitverUniModuleVersionProcessor {
                     lr.version = version;
                     lr.commit = commit;
                     lr.tag = tag;
-                    log.debug("{}: found released version {}", root.getGroupAndArtifact(), lr);
+                    log.debug("{}: found released version {}", root.id(), lr);
                     holder.set(lr);
                 }
             }
@@ -230,7 +168,7 @@ public class GitverUniModuleVersionProcessor {
             return holder.get();
         }
 
-        log.debug("{}: did not found release tag", root.getGroupAndArtifact());
+        log.debug("{}: did not found release tag", root.id());
         return null;
     }
 }

@@ -1,16 +1,14 @@
 package dslynko;
 
-import org.apache.maven.project.MavenProject;
-
 /**
  * Ключи для передачи решений расширения в mojo плагина.
  * <p>
  * Расширение и плагин загружаются в разные classloader: mojo работает в realm плагина, где у Sisu
  * своя копия классов расширения и свой реестр компонентов. Поэтому {@code @Inject} или
- * {@code @Component} на {@link GitverVersioning} в mojo вернёт не синглтон расширения с
+ * {@code @Component} на {@code GitverVersioning} в mojo вернёт не синглтон расширения с
  * посчитанными версиями, а свежесозданный инстанс с пустыми полями. Общим для обеих realm остаётся
- * {@link MavenProject} (класс maven-core), поэтому данные кладутся в его контекст
- * ({@link MavenProject#setContextValue}). Значения должны быть типов JDK: их грузит общий для обеих
+ * {@code MavenProject} (класс maven-core), поэтому данные кладутся в его контекст
+ * ({@code MavenProject.setContextValue}). Значения должны быть типов JDK: их грузит общий для обеих
  * realm classloader, тогда как любой класс расширения в realm плагина - это уже другой
  * {@link Class}, и чтение упало бы с {@link ClassCastException}.
  * <p>

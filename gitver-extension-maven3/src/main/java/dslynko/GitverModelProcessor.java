@@ -18,7 +18,14 @@ import java.util.Objects;
 
 @Named("core-default")
 @Singleton
-public class GitverModelProcessor extends GitverVersioning implements ModelProcessor {
+public class GitverModelProcessor implements ModelProcessor {
+    private final GitverVersioning versioning;
+
+    @Inject
+    public GitverModelProcessor(GitverVersioning versioning) {
+        this.versioning = versioning;
+    }
+
     private ModelProcessor delegatedModelProcessor;
 
     @Inject
@@ -57,6 +64,6 @@ public class GitverModelProcessor extends GitverVersioning implements ModelProce
             return model;
         }
 
-        return processModel(model);
+        return versioning.processModel(model);
     }
 }

@@ -7,6 +7,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -143,5 +145,28 @@ public class Git {
         } catch (Exception e) {
             throw new RuntimeException("Failed to initialize git repository in " + directory, e);
         }
+    }
+
+    public List<String> changedFiles() {
+        var result = new ArrayList<String>();
+        consumeLines(line -> {
+            if (line.length() > 3) {
+                for (var path : line.substring(3).split(" -> ")) {
+                    result.add(unquote(path));
+                }
+            }
+        }, "status", "--porcelain", "--untracked-files=no");
+        return result;
+    }
+
+    public static String fixPath(String path) {
+        return path.replace('\\', '/');
+    }
+
+    public static String unquote(String str) {
+        if (str.startsWith("\"") && str.endsWith("\""))
+            return str.substring(1, str.length() - 1);
+
+        return str;
     }
 }

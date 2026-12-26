@@ -158,4 +158,19 @@ class GitverVersionedModuleInfoTest {
         assertThat(version).isNotNull();
         assertThat(version.toString()).isEqualTo("2.1.0-rc1+build.456");
     }
+
+    @Test
+    void shouldKeepDeclaredVersionVerbatim() {
+        assertThat(GitverVersionedModuleInfo.getVersionPlaceholders("5.6"))
+                .containsEntry("version", "5.6")
+                .containsEntry("version.major", "5")
+                .containsEntry("version.dotminor", ".6")
+                .containsEntry("version.patch", "0");
+        assertThat(GitverVersionedModuleInfo.getVersionPlaceholders("5.6.7.Final"))
+                .containsEntry("version", "5.6.7.Final")
+                .doesNotContainKey("version.major");
+        assertThat(GitverVersionedModuleInfo.getVersionPlaceholders("1.0.0-01"))
+                .containsEntry("version", "1.0.0-01")
+                .doesNotContainKey("version.major");
+    }
 }

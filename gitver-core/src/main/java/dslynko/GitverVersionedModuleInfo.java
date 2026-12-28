@@ -6,16 +6,17 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.With;
 import lombok.experimental.Accessors;
+import lombok.extern.slf4j.Slf4j;
 import org.codehaus.plexus.util.StringUtils;
 import dslynko.utils.GitLogEntry;
 import dslynko.utils.Interpolation;
 
-import java.io.File;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Data
 @With
 @NoArgsConstructor
@@ -37,14 +38,16 @@ public class GitverVersionedModuleInfo {
     public static final String VERSION_FULL_REGEX =
             "(?<version>%s\\.%s\\.%s%s%s)".formatted(VERSION_MAJOR_REGEX, VERSION_MINOR_REGEX, VERSION_PATCH_REGEX, VERSION_MINUSPRERELEASE_REGEX, VERSION_PLUSBUILD_REGEX);
 
-    private GitverMavenModuleInfo module;
-    private File originalPomFile;
+    private static final Pattern LENIENT_VERSION_PATTERN = Pattern.compile(
+            VERSION_MAJOR_REGEX + VERSION_DOTMINOR_REGEX + VERSION_DOTPATCH_REGEX
+                    + VERSION_MINUSPRERELEASE_REGEX + VERSION_PLUSBUILD_REGEX);
+
+    private GitverModule module;
     private GitLogEntry lastCommit;
     private Version currentVersion;
     private String lastReleasedTag;
     private Version lastReleasedVersion;
     private String lastReleasedCommit;
-    private File gitverPomFile;
 
     public boolean isChanged() {
         return !Objects.equals(lastReleasedVersion, currentVersion);
@@ -56,6 +59,25 @@ public class GitverVersionedModuleInfo {
 
     public Map<String, Object> getCurrentVersionPlaceholders() {
         return getVersionPlaceholders(currentVersion);
+    }
+
+    /**
+     * Плейсхолдеры для версии, указанной в pom. Она не обязана быть semver: {@code ${version}} выводится
+     * дословно, а составных частей нет, если разобрать версию не удалось.
+     */
+    public static Map<String, Object> getVersionPlaceholders(String version) {
+        var res = new LinkedHashMap<String, Object>();
+        try {
+            var parsed = tryParseVersion(LENIENT_VERSION_PATTERN, version);
+            if (parsed != null) {
+                res.putAll(getVersionPlaceholders(parsed));
+            }
+        } catch (RuntimeException e) {
+            log.debug("version is not semver version={}", version, e);
+        }
+        res.put("version", version);
+        res.put("project.version", version);
+        return res;
     }
 
     public static Map<String, Object> getVersionPlaceholders(Version version) {

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +46,35 @@ class GitverModuleGraphTest {
         var versions = new GitverSeparateModuleVersionProcessor(git, config, session, modules).processModules();
         assertThat(versions.get(library.id()).getCurrentVersion()).hasToString("1.0.1");
         assertThat(versions.get(app.id()).getCurrentVersion()).hasToString("2.0.1");
+    }
+
+    @Test
+    void changeBelongsToModuleWithExactDirectory(@TempDir Path repo) throws IOException {
+        var git = Git.init(repo.toFile());
+        var modules = new HashMap<String, GitverModule>();
+        for (var directory : List.of("lib", "lib-extra", "модуль")) {
+            var module = new GitverModule("example", directory, directory, List.of(), List.of());
+            modules.put(module.id(), module);
+            Files.writeString(Files.createDirectory(repo.resolve(directory)).resolve("source.txt"), "initial");
+        }
+        git.executeAndGetOutput("add", ".");
+        git.executeAndGetOutput("commit", "-m", "Initial version");
+        for (var directory : List.of("lib", "lib-extra", "модуль")) {
+            git.executeAndGetOutput("tag", "-a", directory + "-1.0.0", "-m", "Release");
+        }
+        Files.writeString(repo.resolve("lib-extra/source.txt"), "updated");
+        Files.writeString(repo.resolve("модуль/source.txt"), "updated");
+
+        // Одинаково для незакоммиченных и закоммиченных изменений
+        for (var commit : new boolean[]{false, true}) {
+            if (commit) {
+                git.executeAndGetOutput("commit", "-am", "Change modules");
+            }
+            var versions = new GitverSeparateModuleVersionProcessor(git, config, session, modules).processModules();
+            assertThat(versions.get("example:lib").getCurrentVersion()).hasToString("1.0.0");
+            assertThat(versions.get("example:lib-extra").getCurrentVersion()).hasToString("1.0.1");
+            assertThat(versions.get("example:модуль").getCurrentVersion()).hasToString("1.0.1");
+        }
     }
 
     @Test

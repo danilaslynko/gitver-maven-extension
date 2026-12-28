@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
-class ConfigUtilsTest {
+class SessionPropertiesTest {
 
     private static final String PROPERTY = "gitver-extension.test-property";
 
@@ -20,12 +20,12 @@ class ConfigUtilsTest {
     void shouldReadJvmSystemPropertyWithoutSession() {
         System.setProperty(PROPERTY, "value");
 
-        assertThat(ConfigUtils.getProperty((MavenSession) null, PROPERTY)).isEqualTo("value");
+        assertThat(SessionProperties.getProperty((MavenSession) null, PROPERTY)).isEqualTo("value");
     }
 
     @Test
     void shouldReturnNullForMissingPropertyWithoutSession() {
-        assertThat(ConfigUtils.getProperty((MavenSession) null, PROPERTY)).isNull();
+        assertThat(SessionProperties.getProperty((MavenSession) null, PROPERTY)).isNull();
     }
 
     @Test
@@ -33,12 +33,12 @@ class ConfigUtilsTest {
         var path = System.getenv("PATH");
         assumeThat(path).isNotNull();
 
-        assertThat(ConfigUtils.getProperty((MavenSession) null, "env.PATH")).isEqualTo(path);
+        assertThat(SessionProperties.getProperty((MavenSession) null, "env.PATH")).isEqualTo(path);
     }
 
     @Test
     void shouldProvideEmptyUserPropertiesWithoutSession() {
-        assertThat(ConfigUtils.getUserProperties(null)).isEmpty();
-        assertThat(ConfigUtils.getSystemProperties(null)).containsKey("java.version");
+        assertThat(SessionProperties.getUserProperties(null)).isEmpty();
+        assertThat(SessionProperties.getSystemProperties(null)).containsKey("java.version");
     }
 }

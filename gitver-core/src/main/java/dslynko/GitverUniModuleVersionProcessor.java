@@ -68,7 +68,8 @@ public class GitverUniModuleVersionProcessor {
         var changedFiles = git.changedFiles();
         var changedOpt = changedFiles.stream()
                 .map(Git::fixPath)
-                .filter(changedFile -> config.getExcludePaths().stream().noneMatch(changedFile::startsWith))
+                .filter(changedFile -> config.getExcludePaths().stream()
+                        .noneMatch(excluded -> Git.isInside(changedFile, excluded)))
                 .findFirst();
 
         var lastCommit = GitLogEntry.EMPTY;

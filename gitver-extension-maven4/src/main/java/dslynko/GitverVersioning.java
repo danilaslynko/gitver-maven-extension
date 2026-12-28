@@ -12,6 +12,7 @@ import dslynko.utils.Git;
 import dslynko.utils.GroupArtifactVersion;
 import dslynko.utils.Interpolation;
 import dslynko.utils.PomUtils;
+import dslynko.utils.SessionProperties;
 
 import javax.inject.Named;
 import javax.inject.Singleton;
@@ -48,7 +49,8 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
             return;
         }
         var git = new Git(pom);
-        var sessionConfig = ConfigUtils.readSessionConfig(session, git);
+        var sessionConfig = ConfigUtils.readSessionConfig(
+                SessionProperties.getUserProperties(session), SessionProperties.getSystemProperties(session), git);
         config = ConfigUtils.readXmlConfig(sessionConfig, projectRoot);
         var modulesTraverser = new GitverMavenModulesTraverser(projectRoot, git, config);
         var rootPom = new File(projectRoot, "pom.xml");
@@ -159,7 +161,7 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
             return null;
         }
         return Interpolation.interpolate(config.getTagMessage(), getTagPlaceholders(model, module),
-                model, new ModelWrapper(model), ConfigUtils.getSystemProperties(session), ConfigUtils.getUserProperties(session));
+                model, new ModelWrapper(model), SessionProperties.getSystemProperties(session), SessionProperties.getUserProperties(session));
     }
 
     private Map<String, Object> getTagPlaceholders(Model model, GitverVersionedModuleInfo module) {

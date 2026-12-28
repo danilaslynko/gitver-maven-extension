@@ -13,6 +13,7 @@ import dslynko.utils.Git;
 import dslynko.utils.GroupArtifactVersion;
 import dslynko.utils.Interpolation;
 import dslynko.utils.PomUtils;
+import dslynko.utils.SessionProperties;
 
 import javax.inject.Named;
 import javax.inject.Singleton;
@@ -82,8 +83,8 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
             return model;
         }
 
-        var relativePath = git.getRoot().toPath().relativize(model.getProjectDirectory().toPath()).toString();
-        if (config.getExcludePaths().stream().anyMatch(relativePath::startsWith)) {
+        var relativePath = Git.fixPath(git.getRoot().toPath().relativize(model.getProjectDirectory().toPath()).toString());
+        if (config.getExcludePaths().stream().anyMatch(excluded -> Git.isInside(relativePath, excluded))) {
             log.info("{}: skipped - excluded path", GroupArtifactVersion.of(model).getShort());
             if (managedModules == null) {
                 log.info("build started on excluded module - ignoring entire project");
@@ -133,7 +134,8 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
             log.info("gitver: reading config");
             projectRoot = ConfigUtils.findProjectRoot(model.getPomFile());
             git = new Git(model.getPomFile());
-            sessionConfig = ConfigUtils.readSessionConfig(session, git);
+            sessionConfig = ConfigUtils.readSessionConfig(
+                SessionProperties.getUserProperties(session), SessionProperties.getSystemProperties(session), git);
             config = ConfigUtils.readXmlConfig(sessionConfig, projectRoot);
             modulesTraverser = new GitverMavenModulesTraverser(projectRoot, git, config);
         }
@@ -346,7 +348,7 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
             return null;
         }
         return Interpolation.interpolate(config.getTagMessage(), getTagPlaceholders(model, module),
-                model, new ModelWrapper(model), ConfigUtils.getSystemProperties(session), ConfigUtils.getUserProperties(session));
+                model, new ModelWrapper(model), SessionProperties.getSystemProperties(session), SessionProperties.getUserProperties(session));
     }
 
     private Map<String, Object> getTagPlaceholders(Model model, GitverVersionedModuleInfo module) {

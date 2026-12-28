@@ -64,7 +64,7 @@ public class GitverSeparateModuleVersionProcessor {
 
         var moduleForIterating = modules.values().stream().filter(module -> {
             for (var changedFile : changedFiles) {
-                if (module.excludedPaths().stream().noneMatch(changedFile::startsWith) && changedFile.startsWith(module.gitRootRelativePath())) {
+                if (module.containsFile(changedFile)) {
                     log.debug("{}: won't search for last commit because module has uncommited changes, file {} was changed", module.id(), changedFile);
                     return false;
                 }
@@ -104,7 +104,7 @@ public class GitverSeparateModuleVersionProcessor {
                         for (var file : files) {
                             for (var iter = moduleForIterating.iterator(); iter.hasNext(); ) {
                                 var module = iter.next();
-                                if (module.excludedPaths().stream().noneMatch(file::startsWith) && file.startsWith(module.gitRootRelativePath())) {
+                                if (module.containsFile(file)) {
                                     log.debug("{}: found last commit {}", module.id(), commitInfo.get());
                                     lastCommits.put(module.id(), commitInfo.get());
                                     iter.remove();
@@ -124,7 +124,7 @@ public class GitverSeparateModuleVersionProcessor {
                 for (var file : files) {
                     for (var iter = moduleForIterating.iterator(); iter.hasNext(); ) {
                         var module = iter.next();
-                        if (module.excludedPaths().stream().noneMatch(file::startsWith) && file.startsWith(module.gitRootRelativePath())) {
+                        if (module.containsFile(file)) {
                             log.debug("{}: found last commit {}", module.id(), commitInfo.get());
                             lastCommits.put(module.id(), commitInfo.get());
                             iter.remove();
@@ -199,7 +199,7 @@ public class GitverSeparateModuleVersionProcessor {
             var changed = StringUtils.isNotEmpty(lastCommit.getHash()) && !lastCommit.getHash().equals(lastReleased.commit);
             if (!changed) {
                 for (var changedFile : changedFiles) {
-                    if (module.excludedPaths().stream().noneMatch(changedFile::startsWith) && changedFile.startsWith(module.gitRootRelativePath())) {
+                    if (module.containsFile(changedFile)) {
                         log.debug("{}: file {} was changed, assuming module is changed", module.id(), changedFile);
                         changed = true;
                         break;

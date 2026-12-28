@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +68,7 @@ public class Git {
 
             var process = Runtime.getRuntime().exec(command, null, root);
 
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     try {
@@ -113,12 +114,9 @@ public class Git {
     }
 
     private String[] buildCommand(String... args) {
-        var command = new String[args.length + 3];
-        command[0] = "git";
-        command[1] = "-C";
-        command[2] = root.getAbsolutePath();
-        System.arraycopy(args, 0, command, 3, args.length);
-        return command;
+        var command = new ArrayList<>(List.of("git", "-C", root.getAbsolutePath(), "-c", "core.quotePath=false"));
+        command.addAll(List.of(args));
+        return command.toArray(String[]::new);
     }
 
     public static Git init(File directory) {
@@ -163,10 +161,25 @@ public class Git {
         return path.replace('\\', '/');
     }
 
-    public static String unquote(String str) {
-        if (str.startsWith("\"") && str.endsWith("\""))
-            return str.substring(1, str.length() - 1);
+    /**
+     * Совпадает ли путь с каталогом (или файлом) либо лежит внутри него. Пустой каталог - корень репозитория.
+     */
+    public static boolean isInside(String path, String directory) {
+        var prefix = directory.endsWith("/") ? directory.substring(0, directory.length() - 1) : directory;
+        return prefix.isEmpty() || path.equals(prefix) || path.startsWith(prefix + "/");
+    }
 
-        return str;
+    /**
+     * Git берёт в кавычки пути со спецсимволами. Не-ASCII символы он не экранирует благодаря
+     * {@code core.quotePath=false}.
+     */
+    public static String unquote(String str) {
+        if (str.length() < 2 || !str.startsWith("\"") || !str.endsWith("\"")) {
+            return str;
+        }
+        return str.substring(1, str.length() - 1)
+                .replace("\\t", "\t")
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\");
     }
 }

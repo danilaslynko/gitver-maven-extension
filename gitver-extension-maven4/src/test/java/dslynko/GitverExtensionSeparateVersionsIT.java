@@ -422,6 +422,16 @@ class GitverExtensionSeparateVersionsIT {
     }
 
     @Test
+    void shouldFollowDependencyWithProjectGroupId() throws Exception {
+        createMultiModuleProject();
+        // Для groupId с выражением Maven не подставляет версию сам
+        replaceInPom("module-b/pom.xml", "(<dependency>\\s*)<groupId>.*?</groupId>",
+                "$1<groupId>\\${project.groupId}</groupId><version>\\${gitver.module-a.version}</version>");
+
+        assertModulesVersionedIndependently();
+    }
+
+    @Test
     void shouldInferGroupIdOfReactorDependency() throws Exception {
         createMultiModuleProject();
         replaceInPom("module-b/pom.xml", "(?s)(<dependency>\\s*)<groupId>.*?</groupId>", "$1");

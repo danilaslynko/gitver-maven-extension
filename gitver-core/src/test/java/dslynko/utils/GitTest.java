@@ -142,6 +142,32 @@ class GitTest {
     }
 
 
+    @Test
+    void shouldListChangedFilesWithSpecialNames() throws IOException {
+        for (var name : new String[]{"модуль.txt", "with space.txt", "quote\".txt", "back\\slash.txt", "old.txt"}) {
+            createFile(name, name);
+        }
+        git.execute("add", ".");
+        git.execute("commit", "-m", "Add files");
+        for (var name : new String[]{"модуль.txt", "with space.txt", "quote\".txt", "back\\slash.txt"}) {
+            createFile(name, "changed");
+        }
+        git.execute("mv", "old.txt", "новый.txt");
+
+        assertThat(git.changedFiles()).containsExactlyInAnyOrder(
+                "модуль.txt", "with space.txt", "quote\".txt", "back\\slash.txt", "old.txt", "новый.txt");
+    }
+
+    @Test
+    void shouldCompareWholePathSegments() {
+        assertThat(Git.isInside("lib/a.txt", "lib")).isTrue();
+        assertThat(Git.isInside("lib/a.txt", "lib/")).isTrue();
+        assertThat(Git.isInside("lib", "lib")).isTrue();
+        assertThat(Git.isInside("lib/a.txt", "")).isTrue();
+        assertThat(Git.isInside("lib-extra/a.txt", "lib")).isFalse();
+        assertThat(Git.isInside("lib.txt", "lib")).isFalse();
+    }
+
     private void createFile(String fileName, String content) throws IOException {
         File file = new File(gitRepoDir, fileName);
         Files.write(file.toPath(), content.getBytes());

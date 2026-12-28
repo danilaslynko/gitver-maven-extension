@@ -7,11 +7,13 @@ import org.apache.maven.model.Model;
 import dslynko.config.Config;
 import dslynko.utils.Git;
 import dslynko.utils.GroupArtifactVersion;
+import dslynko.utils.Interpolation;
 import dslynko.utils.PomUtils;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 
 @Slf4j
@@ -34,8 +36,8 @@ public class GitverMavenModulesTraverser {
             return;
         }
 
-        var relativePath = git.getRoot().toPath().relativize(projectModel.getProjectDirectory().toPath()).toString();
-        if (config.getExcludePaths().stream().anyMatch(relativePath::startsWith)) {
+        var relativePath = relativePath(projectModel.getProjectDirectory());
+        if (config.getExcludePaths().stream().anyMatch(excluded -> Git.isInside(relativePath, excluded))) {
             return;
         }
 
@@ -74,13 +76,14 @@ public class GitverMavenModulesTraverser {
                 excluded.add(relativePath(child.getParentFile()));
             }
 
+            var properties = getCoordinateProperties(model, models);
             var dependencies = new ArrayList<String>();
             if (model.getParent() != null) {
                 dependencies.add(GroupArtifactVersion.of(model.getParent()).getShort());
             }
-            model.getDependencies().forEach(dep -> dependencies.add(getDependencyId(dep, models)));
+            model.getDependencies().forEach(dep -> dependencies.add(getDependencyId(dep, properties, models)));
             model.getProfiles().forEach(profile -> profile.getDependencies()
-                    .forEach(dep -> dependencies.add(getDependencyId(dep, models))));
+                    .forEach(dep -> dependencies.add(getDependencyId(dep, properties, models))));
 
             modules.put(id, new GitverModule(gav.getGroupId(), gav.getArtifactId(),
                     relativePath(model.getProjectDirectory()), excluded, dependencies));
@@ -107,7 +110,7 @@ public class GitverMavenModulesTraverser {
     /**
      * В POM 4.1.0 у зависимости внутри реактора можно опустить {@code groupId}, Maven находит модуль по artifactId.
      */
-    private String getDependencyId(Dependency dependency, Map<String, Model> models) {
+    private String getDependencyId(Dependency dependency, Map<String, Object> properties, Map<String, Model> models) {
         if (dependency.getGroupId() == null) {
             var candidates = models.values().stream()
                     .filter(model -> model.getArtifactId().equals(dependency.getArtifactId()))
@@ -116,7 +119,31 @@ public class GitverMavenModulesTraverser {
                 return GroupArtifactVersion.of(candidates.getFirst()).getShort();
             }
         }
-        return GroupArtifactVersion.of(dependency).getShort();
+        return Interpolation.interpolate(GroupArtifactVersion.of(dependency).getShort(), properties);
+    }
+
+    /**
+     * Свойства, через которые обычно задают координаты зависимостей. Модель здесь ещё не обработана Maven,
+     * поэтому наследование от локальных родителей собирается вручную.
+     */
+    private static Map<String, Object> getCoordinateProperties(Model model, Map<String, Model> models) {
+        var gav = GroupArtifactVersion.of(model);
+        var properties = new HashMap<String, Object>();
+        properties.put("project.groupId", gav.getGroupId());
+        properties.put("project.artifactId", gav.getArtifactId());
+        if (model.getParent() != null) {
+            properties.put("project.parent.groupId", model.getParent().getGroupId());
+            properties.put("project.parent.artifactId", model.getParent().getArtifactId());
+        }
+
+        var visited = new HashSet<String>();
+        var current = model;
+        while (current != null && visited.add(GroupArtifactVersion.of(current).getShort())) {
+            current.getProperties().forEach((name, value) -> properties.putIfAbsent(name.toString(), value));
+            var parent = current.getParent();
+            current = parent == null ? null : models.get(GroupArtifactVersion.of(parent).getShort());
+        }
+        return properties;
     }
 
     private String relativePath(File directory) {

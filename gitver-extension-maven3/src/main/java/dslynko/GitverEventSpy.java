@@ -8,6 +8,7 @@ import org.apache.maven.project.MavenProject;
 import dslynko.mojo.PreReleaseChecksMojo;
 import dslynko.mojo.TagMojo;
 import dslynko.utils.ConfigUtils;
+import dslynko.utils.SessionProperties;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -46,7 +47,7 @@ public class GitverEventSpy extends AbstractEventSpy {
                 for (var goal : executionRequest.getGoals()) {
                     if (RELEASE_GOALS.contains(goal)) {
                         executionRequest.getUserProperties().setProperty(ConfigUtils.GITVER_RELEASE_PROPERTY, "true");
-                        var releaseLifecycleGoal = ConfigUtils.getProperty(executionRequest, ConfigUtils.GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY);
+                        var releaseLifecycleGoal = SessionProperties.getProperty(executionRequest, ConfigUtils.GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY);
                         goals.add(PRE_RELEASE_CHECKS_GOALS.getLast());
                         goals.add("clean");
                         goals.add(Objects.toString(releaseLifecycleGoal, "verify"));

@@ -3,27 +3,27 @@ package dslynko;
 import org.apache.maven.api.model.Model;
 import org.apache.maven.api.spi.ModelTransformer;
 
+import javax.inject.Inject;
 import javax.inject.Named;
 import javax.inject.Singleton;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 
 @Named
 @Singleton
-public class GitverModelProcessor extends GitverVersioning implements ModelTransformer {
+public class GitverModelProcessor implements ModelTransformer {
+    private final GitverVersioning versioning;
+
+    @Inject
+    public GitverModelProcessor(GitverVersioning versioning) {
+        this.versioning = versioning;
+    }
+
     @Override
-    public synchronized Model transformFileModel(Model model) {
+    public Model transformFileModel(Model model) {
         var pom = model.getPomFile();
-        if (pom == null || !Files.isRegularFile(pom)) {
+        if (pom == null || !GitverProperties.isManaged(model.getVersion())) {
             return model;
         }
-        try {
-            // Maven 4 exposes a mutable compatibility view of the immutable API model.
-            var result = processModel(new org.apache.maven.model.Model(model));
-            return result.getDelegate().withPomFile(pom);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot process " + pom, e);
-        }
+        var version = versioning.versionFor(pom);
+        return version == null ? model : model.withVersion(version);
     }
 }

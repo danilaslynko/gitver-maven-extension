@@ -1,44 +1,34 @@
 package dslynko.utils;
 
-import org.apache.maven.execution.MavenSession;
-import org.junit.jupiter.api.AfterEach;
+import dslynko.config.SessionConfig;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.assertj.core.api.Assumptions.assumeThat;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class ConfigUtilsTest {
 
-    private static final String PROPERTY = "gitver-extension.test-property";
-
-    @AfterEach
-    void tearDown() {
-        System.clearProperty(PROPERTY);
-    }
-
     @Test
-    void shouldReadJvmSystemPropertyWithoutSession() {
-        System.setProperty(PROPERTY, "value");
+    void shouldMergeExcludePathsOfMatchingBranches(@TempDir Path root) throws IOException {
+        Files.writeString(Files.createDirectory(root.resolve(".mvn")).resolve("gitver.xml"), """
+                <config>
+                    <branch pattern="main">
+                        <strategy>MINOR</strategy>
+                        <excludePaths>docs, samples\\demo</excludePaths>
+                    </branch>
+                    <branch pattern="release/.*">
+                        <excludePaths>other</excludePaths>
+                    </branch>
+                    <excludePaths>common, docs</excludePaths>
+                </config>
+                """);
 
-        assertThat(ConfigUtils.getProperty((MavenSession) null, PROPERTY)).isEqualTo("value");
-    }
+        var config = ConfigUtils.readXmlConfig(new SessionConfig().setBranch("main"), root.toFile());
 
-    @Test
-    void shouldReturnNullForMissingPropertyWithoutSession() {
-        assertThat(ConfigUtils.getProperty((MavenSession) null, PROPERTY)).isNull();
-    }
-
-    @Test
-    void shouldReadEnvironmentWithoutSession() {
-        var path = System.getenv("PATH");
-        assumeThat(path).isNotNull();
-
-        assertThat(ConfigUtils.getProperty((MavenSession) null, "env.PATH")).isEqualTo(path);
-    }
-
-    @Test
-    void shouldProvideEmptyUserPropertiesWithoutSession() {
-        assertThat(ConfigUtils.getUserProperties(null)).isEmpty();
-        assertThat(ConfigUtils.getSystemProperties(null)).containsKey("java.version");
+        assertThat(config.getExcludePaths()).containsExactly("docs", "samples/demo", "common");
     }
 }

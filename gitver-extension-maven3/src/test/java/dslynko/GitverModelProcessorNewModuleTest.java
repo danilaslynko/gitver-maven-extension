@@ -81,7 +81,7 @@ class GitverModelProcessorNewModuleTest {
                     </branch>
                 </config>
                 """);
-        Files.writeString(tempDir.resolve(".gitignore"), GitverModelProcessor.GITVER_POM_FILENAME);
+        Files.writeString(tempDir.resolve(".gitignore"), GitverVersioning.GITVER_POM_FILENAME);
         Files.writeString(tempDir.resolve("pom.xml"), ROOT_POM.formatted("<module>core</module>"));
         writeModule("core");
         commit("Initial commit");
@@ -90,7 +90,7 @@ class GitverModelProcessorNewModuleTest {
     }
 
     private static GitverModelProcessor newProcessor() {
-        var result = new GitverModelProcessor();
+        var result = new GitverModelProcessor(new GitverVersioning());
         result.setDelegatedModelProcessor(List.of(new DefaultModelProcessor()
                 .setModelLocator(new DefaultModelLocator())
                 .setModelReader(new DefaultModelReader())));
@@ -111,7 +111,7 @@ class GitverModelProcessorNewModuleTest {
 
         assertThat(extra.getParent().getVersion()).isEqualTo(rootVersion);
         assertThat(extra.getVersion()).isEqualTo(rootVersion);
-        assertThat(tempDir.resolve("extra").resolve(GitverModelProcessor.GITVER_POM_FILENAME)).exists();
+        assertThat(tempDir.resolve("extra").resolve(GitverVersioning.GITVER_POM_FILENAME)).exists();
         assertThat(read("core/pom.xml").getProperties()).containsKey("gitver.extra.version");
     }
 
@@ -124,7 +124,7 @@ class GitverModelProcessorNewModuleTest {
         var standalone = read("src/it/standalone/pom.xml");
 
         assertThat(standalone.getVersion()).isEqualTo("1.0-SNAPSHOT");
-        assertThat(tempDir.resolve("src/it/standalone").resolve(GitverModelProcessor.GITVER_POM_FILENAME)).doesNotExist();
+        assertThat(tempDir.resolve("src/it/standalone").resolve(GitverVersioning.GITVER_POM_FILENAME)).doesNotExist();
         assertThat(read("core/pom.xml").getParent().getVersion()).isEqualTo(rootVersion);
     }
 
@@ -140,7 +140,7 @@ class GitverModelProcessorNewModuleTest {
         var copyOnly = read("worktree/copy-only/pom.xml");
 
         assertThat(copyOnly.getParent().getVersion()).isEqualTo("1.0-SNAPSHOT");
-        assertThat(tempDir.resolve("worktree/copy-only").resolve(GitverModelProcessor.GITVER_POM_FILENAME)).doesNotExist();
+        assertThat(tempDir.resolve("worktree/copy-only").resolve(GitverVersioning.GITVER_POM_FILENAME)).doesNotExist();
         assertThat(read("core/pom.xml").getProperties()).doesNotContainKey("gitver.copy-only.version");
         assertThat(read("core/pom.xml").getParent().getVersion()).isEqualTo(rootVersion);
     }

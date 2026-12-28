@@ -1,38 +1,33 @@
 # GitVer extension
 
-Источники вдохновения:
+**English** · [Русский](README.ru.md)
 
-* [maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
-* [axion-release-plugin](https://github.com/allegro/axion-release-plugin)
+GitVer calculates Maven project versions from Git tags before the build starts. You can release a
+project without committing version bumps or rewriting `pom.xml` in CI. GitVer supports semantic
+versioning, custom tag formats, and multi-module builds with shared or independent versions.
 
-Версионирование проектов в `maven` осуществляется не самым удобным способом, а именно версия зашивается в `pom.xml`.
-Это приводит к тому, при релизе нужно либо создавать лишние коммиты с обновлением номера версии, либо фиксировать версию
-вида `1.0-SNAPSHOT` и писать хитрые скрипты для CI/CD, которые посчитают нужные git теги, временно выставят правильную
-версию в `pom.xml`, соберут проект и вернут всё обратно.
+Inspired by [maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
+and [axion-release-plugin](https://github.com/allegro/axion-release-plugin).
 
-`gitver-extension` высчитывает версию проекта перед стартом сборки на основе git тегов. Поддерживаются многомодульные
-проекты, а также разные форматы тегов. Используется `semver`, как самый распространенный стандарт.
+## Getting started
 
-## Использование
+GitVer 2.x requires JDK 21. [Build and install the extensions locally](#building-gitver)
+before using the snapshot below. Choose one artifact for the Maven version that runs your build.
 
-Для ветки 2.x выберите один артефакт в зависимости от версии Maven в проекте.
-
-| Maven | Артефакт | Проверено на |
+| Maven | Artifact | Tested with |
 | --- | --- | --- |
-| 3 | `dslynko:gitver-extension-maven3` | 3.9.9 |
-| 4 (экспериментально) | `dslynko:gitver-extension-maven4` | 4.0.0-rc-5 с POM 4.0.0 |
+| 3 | `dslynko:gitver-extension-maven3` | 3.9.12 |
+| 4 (experimental) | `dslynko:gitver-extension-maven4` | 4.0.0-rc-6 with POM 4.1.0 |
 
-Требуется JDK 21. До публикации соберите расширения локально по инструкции ниже.
-При переходе с 1.x замените `gitver-extension` в `.mvn/extensions.xml` на нужный артефакт
-и обновите версию. Формат `.mvn/gitver.xml` и короткие команды не изменились.
-Для Maven 4 в примере замените окончание `-maven3` на `-maven4`.
+If you are upgrading from 1.x, update the extension coordinates in `.mvn/extensions.xml`.
+You can keep your existing `.mvn/gitver.xml` and short goal names.
 
+### Register the extension
 
-1. Создать папку `.mvn` в корне проекта
-2. Создать файл `.mvn/extensions.xml` со следующим содержимым:
+Create a `.mvn` directory in the root of your project and save the following as `.mvn/extensions.xml`.
+For Maven 4, change the artifact ID to `gitver-extension-maven4`.
 
 ```xml
-
 <extensions xmlns="http://maven.apache.org/EXTENSIONS/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:schemaLocation="http://maven.apache.org/EXTENSIONS/1.0.0 http://maven.apache.org/xsd/core-extensions-1.0.0.xsd">
     <extension>
@@ -43,16 +38,20 @@
 </extensions>
 ```
 
-3. Создать файл `.mvn/gitver.xml` с конфигурацией расширения:
+For Maven 3, add `.gitver-pom.xml` to your project's `.gitignore`. GitVer generates this file during the build.
+
+### Configure branch rules
+
+Save the following as `.mvn/gitver.xml`. Branch patterns are regular expressions.
+Change `master` to `main` if that is your default branch. Each branch you build needs a matching strategy.
 
 ```xml
-
 <config>
-    <branch pattern="master"> <!-- Паттерн ветки, по которому будет определяться версия -->
-        <strategy>MINOR</strategy> <!-- Стратегия инкремента версии: MAJOR, MINOR, PATCH -->
-        <snapshotSuffix/> <!-- Суффикс для SNAPSHOT версий, пустой тег отключает суффикс, если не указан - SNAPSHOT -->
-        <tagFormat>${artifactId}-${version}</tagFormat> <!-- Формат git тегов, список плейсхолдеров ниже -->
-        <buildMetaFormat>alpha.${git.commit.timestamp}.${git.commit.hash.short}</buildMetaFormat> <!-- Формат метаданных сборки -->
+    <branch pattern="master">
+        <strategy>MINOR</strategy>
+        <snapshotSuffix/>
+        <tagFormat>${artifactId}-${version}</tagFormat>
+        <buildMetaFormat>alpha.${git.commit.timestamp}.${git.commit.hash.short}</buildMetaFormat>
     </branch>
     <branch pattern="pre-master/.*">
         <strategy>MINOR</strategy>
@@ -69,12 +68,43 @@
 </config>
 ```
 
-Для многомодульных проектов удобно для внутренних зависимостей использовать параметры `gitver.<artifactId>.version`,
-они добавляются на старте сборки и содержат вычисленные версии всех модулей. Например, можно перечислить все модули в
-`<dependencyManagement>` корневого `pom.xml`:
+The example increments the minor version on `master` and the patch version on `release/.*`.
+Use `MAJOR` for a major version bump. An empty `<snapshotSuffix/>` disables the suffix.
+Omitting the setting keeps the default `SNAPSHOT` suffix.
+
+Run `mvn validate` to see the calculated version in the build log.
+
+### Versions in Maven 4
+
+With POM 4.1.0, omit the project's own `<version>` to let GitVer assign it. This works for
+the root and individual modules. You can also omit versions for local parents and dependencies
+in the same reactor. Maven resolves those during the build. GitVer generates no `.gitver-pom.xml` on Maven 4.
+
+GitVer reads POM 4.1.0 the way Maven 4 does. It accepts `<subprojects>` and the older `<modules>`,
+discovers subprojects when neither is present, and infers parent coordinates omitted from `<parent>`.
+
+If you specify a version, including `<version>${revision}</version>`, GitVer leaves it to Maven.
+Modules that inherit a version from a local parent keep Maven's inheritance too. GitVer still tags
+these modules, using the version they were built with. Keep this in mind when migrating from Maven 3.
+To use the calculated version through another property, add an explicit mapping in `.mvn/maven-user.properties`.
+
+```properties
+revision=${gitver.version}
+api.version=${gitver.api.version}
+```
+
+GitVer exposes the calculated root version as `gitver.version` and the calculated module versions
+as `gitver.<artifactId>.version` for unique artifact IDs. For a version written without `${...}`,
+the property holds that version. GitVer preserves existing user properties.
+Maven resolves the expressions, so `-Drevision=8.0.0` takes precedence. GitVer never sets
+`revision` or `api.version` on its own.
+
+### Multi-module projects
+
+GitVer exposes each module's calculated version as `gitver.<artifactId>.version` at the start
+of the build. Use these properties for internal dependencies in the root POM.
 
 ```xml
-
 <dependencyManagement>
     <dependencies>
         <dependency>
@@ -91,46 +121,54 @@
 </dependencyManagement>
 ```
 
-### Плейсхолдеры:
+## Placeholders
 
-Для `<tagFormat>`:
+### Tag format
 
-- `${artifactId}` - идентификатор проекта
-- `${version}` - версия проекта
-- `${version.major}` - мажорная версия
-- `${version.minor}` - минорная версия
-- `${version.dotminor}` - минорная версия с точкой в начале, например .1. Опционален при поиске тега.
-- `${version.patch}` - патч версия
-- `${version.dotpatch}` - патч версия с точкой в начале, например .0. Опционален при поиске тега.
-- `${version.prerelease}` - суффикс версии, например SNAPSHOT
-- `${version.minusprerelease}` - суффикс версии с дефисом в начале, например -SNAPSHOT. Опционален при поиске тега.
-- `${version.build}` - метаданные сборки, например alpha.c23f45k.
-- `${version.plusbuild}` - метаданные сборки с плюсом в начале, например +alpha.c23f45k. Опционален при поиске тега.
+Use these placeholders in `<tagFormat>`. Entries marked optional can be absent when GitVer
+matches existing tags.
 
-Для сообщений `<tagMessage>` стандартные плейсхолдеры из проекта.
+| Placeholder | Value | Optional when matching |
+| --- | --- | --- |
+| `${artifactId}` | Project artifact ID | |
+| `${version}` | Project version | |
+| `${version.major}` | Major version | |
+| `${version.minor}` | Minor version | |
+| `${version.dotminor}` | Minor version with a leading dot, e.g. `.1` | Yes |
+| `${version.patch}` | Patch version | |
+| `${version.dotpatch}` | Patch version with a leading dot, e.g. `.0` | Yes |
+| `${version.prerelease}` | Pre-release identifier, e.g. `SNAPSHOT` | |
+| `${version.minusprerelease}` | Pre-release identifier with a leading hyphen, e.g. `-SNAPSHOT` | Yes |
+| `${version.build}` | Build metadata, e.g. `alpha.c23f45a` | |
+| `${version.plusbuild}` | Build metadata with a leading plus sign, e.g. `+alpha.c23f45a` | Yes |
 
-Для `<buildMetaFormat>`:
+For `<tagMessage>`, you can also use Maven project properties such as `${project.name}`.
 
-- `${git.commit.timestamp}` - время коммита в секундах с начала эпохи Unix
-- `${git.commit.timestamp.iso}` - время коммита в ISO формате с учетом часового пояса
-- `${git.commit.timestamp.iso.utc}` - время коммита в ISO формате в UTC
-- `${git.commit.timestamp.iso.local}` - время коммита в ISO формате в локальном часовом поясе
-- `${git.commit.hash}` - полный хеш коммита
-- `${git.commit.hash.short}` - короткий хеш коммита (7 символов)
-- `${git.commit.author}` - автор коммита
-- `${git.commit.author.email}` - email автора коммита
-- `${git.commit.message}` - сообщение коммита
-- `${build.timestamp}` - время сборки в секундах с начала эпохи Unix
-- `${build.timestamp.iso}` - время сборки в ISO формате с учетом часового пояса
-- `${build.timestamp.iso.utc}` - время сборки в ISO формате в UTC
-- `${build.timestamp.iso.local}` - время сборки в ISO формате в локальном часовом поясе
+### Build metadata
 
-### Поддержка git worktree
+Use these placeholders in `<buildMetaFormat>`.
 
-Расширение работает как в основном рабочем каталоге репозитория, так и в связанных `git worktree` — в них `.git`
-является файлом со ссылкой на настоящий git-каталог, а не каталогом. Корнем репозитория считается каталог самого
-worktree, поэтому пути модулей, `<excludePaths>` и поиск коммитов считаются относительно него. Теги общие для всех
-worktree одного репозитория, ветка определяется отдельно для каждого worktree.
+| Placeholder | Value |
+| --- | --- |
+| `${git.commit.timestamp}` | Commit time in milliseconds since the Unix epoch |
+| `${git.commit.timestamp.iso}` | ISO commit time with the time zone offset |
+| `${git.commit.timestamp.iso.utc}` | ISO commit time in UTC |
+| `${git.commit.timestamp.iso.local}` | ISO commit time in the local time zone |
+| `${git.commit.hash}` | Full commit hash |
+| `${git.commit.hash.short}` | First seven characters of the commit hash |
+| `${git.commit.author}` | Commit author |
+| `${git.commit.author.email}` | Author's email address |
+| `${git.commit.message}` | Commit message |
+| `${build.timestamp}` | Build time in seconds since the Unix epoch |
+| `${build.timestamp.iso}` | ISO build time with the time zone offset |
+| `${build.timestamp.iso.utc}` | ISO build time in UTC |
+| `${build.timestamp.iso.local}` | ISO build time in the local time zone |
+
+## Git worktrees
+
+GitVer supports the main checkout and linked worktrees, where `.git` is a file pointing to
+the Git directory. It resolves module paths, `<excludePaths>`, and commit searches relative
+to the current worktree. Worktrees share tags and have their own branch selection.
 
 ```bash
 git worktree add ../project-release release-branch
@@ -138,65 +176,74 @@ cd ../project-release
 mvn gitver-extension:release deploy:deploy
 ```
 
-Если worktree создан в состоянии `detached HEAD` (частый случай в CI/CD), ветку нужно указать явно через
-`-Dgitver-extension.branch=<branch>`.
+For a detached HEAD, specify the branch with `-Dgitver-extension.branch=<branch>`.
 
-### Поддержка автоматического релиза
+## Releases
 
-Расширение создает goal с названием `gitver-extension:release`. Допустимы варианты с группой и версией.
-Аналогично вызову `gitver-extension:prerelease-checks clean package gitver-extension:tag`. Соответственно деплой
-в репозиторий делается отдельным goal, но его можно указывать в той же команде. Например:
+The `gitver-extension:release` goal enables release mode and runs these steps in order.
+
+1. `gitver-extension:prerelease-checks` checks the branch policy and fails if tracked files
+   have uncommitted changes. Untracked files are ignored.
+2. `clean` removes the previous build output.
+3. `verify` builds and verifies the project.
+4. `gitver-extension:tag` creates an annotated tag using `<tagFormat>` and `<tagMessage>`
+   and pushes it to `origin`. If the tag already exists locally, GitVer skips it.
+
+You can also use the extension's full coordinates with the group ID and version.
+Deployment is a separate goal. To deploy in the same invocation, run
 
 ```bash
 mvn gitver-extension:release deploy:deploy
 ```
 
-В случае если команда выполняется в `detached HEAD` среде (например, в CI/CD), то расширение определит текущую ветку
-как HEAD. Однако если поведение не устраивает, то можно явно указать желаемую ветку с помощью -D параметра:
+For CI builds with a detached HEAD, pass the branch whose rules should apply.
+
 ```bash
 mvn gitver-extension:release -Dgitver-extension.branch=master
 ```
 
-По умолчанию во время релиза выполняется goal `verify`. Это можно изменить с помощью параметра
-`-Dgitver-extension.releaseLifecycleGoal`:
+To stop the build phase at `package` before tagging, override the default `verify` phase.
+
 ```bash
 mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
 ```
 
-#### gitver-extension:prerelease-checks
+## Building GitVer
 
-Проверяет что в репозитории нет незакомиченных изменений. Неотслеживаемые файлы не учитываются.
-
-#### gitver-extension:tag
-
-Создает из текущей версии тег с сообщением и пушит его в удаленный репозиторий. Если тег уже существует, то
-ничего не происходит. См. настройки `<tagMessage>` и `<tagFormat>`.
-
-## Сборка
-
-Соберите проект с Maven 3.9.9 и JDK 21. Для тестов нужен Git с настроенными
-`user.name` и `user.email`. Тесты создают отдельные временные репозитории.
+Use Maven 3.9.12 and JDK 21 to build GitVer itself. Configure Git's `user.name` and `user.email`
+so the tests can create commits in temporary repositories. Release tests use a local `origin`.
+Integration tests allow only the Git file protocol. The project's own version is defined
+in its POM, so the first build requires no previous GitVer installation.
 
 ```bash
 mvn clean install
 ```
 
-Команда устанавливает оба расширения и запускает модульные тесты и интеграционные
-тесты Maven 3. Чтобы прогнать те же интеграционные тесты на Maven 4, укажите
-абсолютный путь к распакованному дистрибутиву с каталогом `bin`.
+This installs both extensions and runs the unit tests and Maven 3 integration tests.
+To also run the integration suite against Maven 4, pass the absolute path to the unpacked
+Maven 4 distribution containing the `bin` directory.
 
 ```bash
-mvn clean verify -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-5
+mvn clean verify -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-6
 ```
 
-`verify` устанавливает артефакты в локальный репозиторий перед интеграционными тестами.
-Проект собирается без предварительно установленного Gitver. Версия самой сборки задана в POM.
+The `verify` build installs the artifacts in the local repository before the integration tests run.
 
-## Устройство проекта
+## Project structure
 
-- `gitver-core` рассчитывает версии по Git и обходит модули, используя совместимую модель Maven.
-- `gitver-extension-maven3` перехватывает чтение POM через `ModelProcessor`.
-- `gitver-extension-maven4` применяет `ModelTransformer.transformFileModel` до валидации.
-- `src/main` содержит общие цели плагина и обработчик событий, `src/it` — тесты обоих адаптеров.
+- `gitver-core` calculates versions from Git history and the module graph, checks release conditions,
+  and creates tags. Maven Enforcer prevents direct and transitive dependencies on Maven APIs.
+- `gitver-extension-maven3` intercepts POM reads through `ModelProcessor`.
+- `gitver-extension-maven4` applies `ModelTransformer.transformFileModel` before validation.
 
-Добавьте `.gitver-pom.xml` в `.gitignore` проекта. Этот файл генерируется при сборке.
+Each adapter reads POMs, passes `GitverModule` descriptions to the core, and applies the calculated versions.
+Each has its own event listener, Mojos, and integration tests (`*IT` classes in `src/test/java`).
+To verify one adapter and the core together, run the corresponding command.
+
+```bash
+mvn -pl gitver-extension-maven3 -am verify
+mvn -pl gitver-extension-maven4 -am verify -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-6
+```
+
+Use composition between project classes. Only extend classes from external APIs such as
+Maven. `InheritanceTest` enforces this rule.

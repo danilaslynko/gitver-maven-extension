@@ -1,17 +1,13 @@
 package dslynko;
 
 import com.github.zafarkhaja.semver.Version;
-import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.maven.model.Model;
 import org.codehaus.plexus.util.StringUtils;
 import dslynko.config.Config;
 import dslynko.config.SessionConfig;
-import dslynko.utils.ConfigUtils;
 import dslynko.utils.Git;
 import dslynko.utils.GitLogEntry;
-import dslynko.utils.GroupArtifactVersion;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,7 +22,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Slf4j
-@RequiredArgsConstructor
 public class GitverSeparateModuleVersionProcessor {
 
     @ToString
@@ -40,17 +35,18 @@ public class GitverSeparateModuleVersionProcessor {
     private final Config config;
     private final SessionConfig sessionConfig;
 
-    private Map<String, GitverMavenModuleInfo> mavenModules;
-    private LinkedHashMap<String, String> tagsWithCommits;
-    private List<String> changedFiles;
+    private final Map<String, GitverModule> modules;
+    private final Map<String, GitLogEntry> lastCommits = new HashMap<>();
+    private final LinkedHashMap<String, String> tagsWithCommits;
+    private final List<String> changedFiles;
 
-    public GitverSeparateModuleVersionProcessor(Git git, Config config, SessionConfig sessionConfig, GitverMavenModulesTraverser modulesTraverser, Model model) {
+    public GitverSeparateModuleVersionProcessor(Git git, Config config, SessionConfig sessionConfig, Map<String, GitverModule> modules) {
         this.git = git;
         this.config = config;
         this.sessionConfig = sessionConfig;
 
-        this.mavenModules = modulesTraverser.traverseModules(model);
-        this.changedFiles = readChangedFiles();
+        this.modules = modules;
+        this.changedFiles = git.changedFiles();
 
         var code = git.execute("rev-parse", "HEAD");
         if (code != 0) {
@@ -66,10 +62,10 @@ public class GitverSeparateModuleVersionProcessor {
         var batchSize = 500;
         var processed = new AtomicInteger(0);
 
-        var moduleForIterating = mavenModules.values().stream().filter(module -> {
+        var moduleForIterating = modules.values().stream().filter(module -> {
             for (var changedFile : changedFiles) {
-                if (module.getExcludedPaths().stream().noneMatch(changedFile::startsWith) && changedFile.startsWith(module.getGitRootRelativePath())) {
-                    log.debug("{}: won't search for last commit because module has uncommited changes, file {} was changed", module.getGroupAndArtifact(), changedFile);
+                if (module.containsFile(changedFile)) {
+                    log.debug("{}: won't search for last commit because module has uncommited changes, file {} was changed", module.id(), changedFile);
                     return false;
                 }
             }
@@ -100,7 +96,7 @@ public class GitverSeparateModuleVersionProcessor {
                             split[5]
                     ));
                 } else if (!line.isEmpty()) {
-                    Arrays.stream(line.split("\t")).skip(1).map(ConfigUtils::unquote).forEach(files::add);
+                    Arrays.stream(line.split("\t")).skip(1).map(Git::unquote).forEach(files::add);
                 } else {
                     if (commitInfo.get() != null) {
                         count.incrementAndGet();
@@ -108,9 +104,9 @@ public class GitverSeparateModuleVersionProcessor {
                         for (var file : files) {
                             for (var iter = moduleForIterating.iterator(); iter.hasNext(); ) {
                                 var module = iter.next();
-                                if (module.getExcludedPaths().stream().noneMatch(file::startsWith) && file.startsWith(module.getGitRootRelativePath())) {
-                                    log.debug("{}: found last commit {}", module.getGroupAndArtifact(), commitInfo.get());
-                                    module.setLastCommit(commitInfo.get());
+                                if (module.containsFile(file)) {
+                                    log.debug("{}: found last commit {}", module.id(), commitInfo.get());
+                                    lastCommits.put(module.id(), commitInfo.get());
                                     iter.remove();
                                 }
                             }
@@ -128,9 +124,9 @@ public class GitverSeparateModuleVersionProcessor {
                 for (var file : files) {
                     for (var iter = moduleForIterating.iterator(); iter.hasNext(); ) {
                         var module = iter.next();
-                        if (module.getExcludedPaths().stream().noneMatch(file::startsWith) && file.startsWith(module.getGitRootRelativePath())) {
-                            log.debug("{}: found last commit {}", module.getGroupAndArtifact(), commitInfo.get());
-                            module.setLastCommit(commitInfo.get());
+                        if (module.containsFile(file)) {
+                            log.debug("{}: found last commit {}", module.id(), commitInfo.get());
+                            lastCommits.put(module.id(), commitInfo.get());
                             iter.remove();
                         }
                     }
@@ -146,43 +142,23 @@ public class GitverSeparateModuleVersionProcessor {
 
     private LinkedHashMap<String, String> readTagsWithCommits() {
         var tags = new LinkedHashMap<String, String>();
-        git.consumeLines(line -> {
+        git.consumeMergedTags(line -> {
             log.debug(line);
             if (!line.isEmpty()) {
                 var split = line.split(" ", 2);
                 tags.put(split[1], split[0]);
             }
-        }, "for-each-ref", "--sort=-taggerdate", "--format", "%(*objectname) %(refname:short)", "refs/tags", "--merged");
+        });
         return tags;
-    }
-
-    private List<String> readChangedFiles() {
-        var result = new ArrayList<String>();
-        git.consumeLines(line -> {
-            log.debug(line);
-            if (!line.isEmpty()) {
-                if (line.length() > 3) {
-                    var filename = line.substring(3);
-                    if (filename.contains(" -> ")) {
-                        for (var split : filename.split(" -> ")) {
-                            result.add(ConfigUtils.unquote(split));
-                        }
-                    } else {
-                        result.add(ConfigUtils.unquote(filename));
-                    }
-                }
-            }
-        }, "status", "--porcelain", "--untracked-files=no");
-        return result;
     }
 
     public Map<String, GitverVersionedModuleInfo> processModules() {
         var managed = new HashMap<String, GitverVersionedModuleInfo>();
-        mavenModules.forEach((gav, model) -> computeModuleVersion(gav, model, managed));
+        modules.forEach((gav, model) -> computeModuleVersion(gav, model, managed));
         return managed;
     }
 
-    private void computeModuleVersion(String groupAndArtifact, GitverMavenModuleInfo module, Map<String, GitverVersionedModuleInfo> managed) {
+    private void computeModuleVersion(String groupAndArtifact, GitverModule module, Map<String, GitverVersionedModuleInfo> managed) {
         if (managed.containsKey(groupAndArtifact)) {
             return;
         }
@@ -190,39 +166,20 @@ public class GitverSeparateModuleVersionProcessor {
         log.debug("{}: computing module version", groupAndArtifact);
         managed.put(groupAndArtifact, null); // circular dependency guard
 
-        var lastCommit = module.getLastCommit();
+        var lastCommit = lastCommits.getOrDefault(module.id(), GitLogEntry.EMPTY);
         var lastCommitDescription = "itself";
-        if (module.getModel().getParent() != null) {
-            var parent = processDep(groupAndArtifact, GroupArtifactVersion.of(module.getModel().getParent()).getShort(), managed);
-            if (parent != null && parent.getLastCommit().getIndex() < lastCommit.getIndex()) {
-                lastCommit = parent.getLastCommit();
-                lastCommitDescription = "through parent " + parent.getModule().getGroupAndArtifact();
-            }
-        }
-
-        for (var dependency : module.getModel().getDependencies()) {
-            var dep = processDep(groupAndArtifact, GroupArtifactVersion.of(dependency).getShort(), managed);
+        for (var dependency : module.dependencies()) {
+            var dep = processDep(groupAndArtifact, dependency, managed);
             if (dep != null && dep.getLastCommit().getIndex() < lastCommit.getIndex()) {
                 lastCommit = dep.getLastCommit();
-                lastCommitDescription = "through dependency " + dep.getModule().getGroupAndArtifact();
-            }
-        }
-
-        for (var profile : module.getModel().getProfiles()) {
-            for (var dependency : profile.getDependencies()) {
-                var dep = processDep(groupAndArtifact, GroupArtifactVersion.of(dependency).getShort(), managed);
-                if (dep != null && dep.getLastCommit().getIndex() < lastCommit.getIndex()) {
-                    lastCommit = dep.getLastCommit();
-                    lastCommitDescription = "through dependency " + dep.getModule().getGroupAndArtifact() + " in profile " + profile.getId();
-                }
+                lastCommitDescription = "through dependency " + dependency;
             }
         }
 
         var lastReleased = getLastReleased(module);
         var gitver = new GitverVersionedModuleInfo()
                 .setModule(module)
-                .setLastCommit(lastCommit)
-                .setOriginalPomFile(module.getModel().getPomFile());
+                .setLastCommit(lastCommit);
 
         if (lastReleased == null) {
             var currentVersion = sessionConfig.isRelease() || StringUtils.isEmpty(config.getSnapshotSuffix()) ?
@@ -242,8 +199,8 @@ public class GitverSeparateModuleVersionProcessor {
             var changed = StringUtils.isNotEmpty(lastCommit.getHash()) && !lastCommit.getHash().equals(lastReleased.commit);
             if (!changed) {
                 for (var changedFile : changedFiles) {
-                    if (module.getExcludedPaths().stream().noneMatch(changedFile::startsWith) && changedFile.startsWith(module.getGitRootRelativePath())) {
-                        log.debug("{}: file {} was changed, assuming module is changed", module.getGroupAndArtifact(), changedFile);
+                    if (module.containsFile(changedFile)) {
+                        log.debug("{}: file {} was changed, assuming module is changed", module.id(), changedFile);
                         changed = true;
                         break;
                     }
@@ -273,7 +230,7 @@ public class GitverSeparateModuleVersionProcessor {
     }
 
     private GitverVersionedModuleInfo processDep(String project, String dependency, Map<String, GitverVersionedModuleInfo> managed) {
-        if (!mavenModules.containsKey(dependency)) {
+        if (!modules.containsKey(dependency)) {
             return null;
         }
 
@@ -282,18 +239,18 @@ public class GitverSeparateModuleVersionProcessor {
         }
 
         if (!managed.containsKey(dependency)) {
-            computeModuleVersion(dependency, mavenModules.get(dependency), managed);
+            computeModuleVersion(dependency, modules.get(dependency), managed);
         }
 
         return managed.get(dependency);
     }
 
-    private VersionWithGitInfo getLastReleased(GitverMavenModuleInfo module) {
+    private VersionWithGitInfo getLastReleased(GitverModule module) {
         var searchPattern = GitverVersionedModuleInfo.convertFormatToPattern(config.getTagFormat(), Map.of(
-                "artifactId", Pattern.quote(module.getGav().getArtifactId()),
-                "project.artifactId", Pattern.quote(module.getGav().getArtifactId()),
-                "groupId", Pattern.quote(module.getGav().getGroupId()),
-                "project.groupId", Pattern.quote(module.getGav().getGroupId())
+                "artifactId", Pattern.quote(module.artifactId()),
+                "project.artifactId", Pattern.quote(module.artifactId()),
+                "groupId", Pattern.quote(module.groupId()),
+                "project.groupId", Pattern.quote(module.groupId())
         ));
 
         for (var tag : tagsWithCommits.entrySet()) {
@@ -303,11 +260,11 @@ public class GitverSeparateModuleVersionProcessor {
                 lr.version = version;
                 lr.commit = tag.getValue();
                 lr.tag = tag.getKey();
-                log.debug("{}: found released version {}", module.getGroupAndArtifact(), lr);
+                log.debug("{}: found released version {}", module.id(), lr);
                 return lr;
             }
         }
-        log.debug("{}: did not found release tag", module.getGroupAndArtifact());
+        log.debug("{}: did not found release tag", module.id());
         return null;
     }
 }

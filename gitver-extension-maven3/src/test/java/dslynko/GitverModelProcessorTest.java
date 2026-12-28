@@ -64,11 +64,11 @@ class GitverModelProcessorTest {
                 """);
         pom = tempDir.resolve("pom.xml").toFile();
         Files.writeString(pom.toPath(), POM.formatted(""));
-        Files.writeString(tempDir.resolve(".gitignore"), GitverModelProcessor.GITVER_POM_FILENAME);
+        Files.writeString(tempDir.resolve(".gitignore"), GitverVersioning.GITVER_POM_FILENAME);
         git.execute("add", ".");
         git.execute("commit", "-m", "Initial commit");
 
-        processor = new GitverModelProcessor();
+        processor = new GitverModelProcessor(new GitverVersioning());
         processor.setDelegatedModelProcessor(List.of(new DefaultModelProcessor()
                 .setModelLocator(new DefaultModelLocator())
                 .setModelReader(new DefaultModelReader())));
@@ -93,7 +93,7 @@ class GitverModelProcessorTest {
         assertThat(read().getDependencies())
                 .extracting(Dependency::getArtifactId)
                 .containsExactly("commons-text");
-        assertThat(tempDir.resolve(GitverModelProcessor.GITVER_POM_FILENAME)).content().contains("commons-text");
+        assertThat(tempDir.resolve(GitverVersioning.GITVER_POM_FILENAME)).content().contains("commons-text");
     }
 
     private Model read() throws IOException {

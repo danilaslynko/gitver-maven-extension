@@ -165,7 +165,7 @@ worktree одного репозитория, ветка определяетс�
 ```bash
 git worktree add ../project-release release-branch
 cd ../project-release
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 Если worktree создан в состоянии `detached HEAD` (частый случай в CI/CD), ветку нужно указать явно через
@@ -174,11 +174,16 @@ mvn gitver-extension:release deploy:deploy
 ### Поддержка автоматического релиза
 
 Расширение создает goal с названием `gitver-extension:release`. Допустимы варианты с группой и версией.
-Аналогично вызову `gitver-extension:prerelease-checks clean verify gitver-extension:tag`. Соответственно деплой
-в репозиторий делается отдельным goal, но его можно указывать в той же команде. Например:
+Аналогично вызову `gitver-extension:prerelease-checks clean verify gitver-extension:tag`.
+Maven выполняет все шаги для одного модуля, прежде чем перейти к следующему. Поэтому теги ставятся, только когда
+`gitver-extension:tag` дошёл до каждого модуля реактора. Если какой-то модуль упал, тегов не будет.
+Режим релиза не передаётся пользовательским свойством, поэтому тесты и вложенные сборки Maven идут как обычно.
+
+Чтобы выложить артефакты в той же команде, укажите фазу `deploy`. Тогда теги ставятся после деплоя последнего модуля,
+в том числе после плагинов, которые выгружают весь реактор в конце, например `central-publishing-maven-plugin`:
 
 ```bash
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 В случае если команда выполняется в `detached HEAD` среде (например, в CI/CD), то расширение определит текущую ветку
@@ -200,7 +205,8 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
 #### gitver-extension:tag
 
 Создает из текущей версии тег с сообщением и пушит его в удаленный репозиторий. Если тег уже существует, то
-ничего не происходит. См. настройки `<tagMessage>` и `<tagFormat>`.
+ничего не происходит. Теги всех модулей ставятся, когда цель дошла до последнего модуля реактора.
+См. настройки `<tagMessage>` и `<tagFormat>`.
 
 ## Сборка
 

@@ -173,7 +173,7 @@ to the current worktree. Worktrees share tags and have their own branch selectio
 ```bash
 git worktree add ../project-release release-branch
 cd ../project-release
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 For a detached HEAD, specify the branch with `-Dgitver-extension.branch=<branch>`.
@@ -189,11 +189,16 @@ The `gitver-extension:release` goal enables release mode and runs these steps in
 4. `gitver-extension:tag` creates an annotated tag using `<tagFormat>` and `<tagMessage>`
    and pushes it to `origin`. If the tag already exists locally, GitVer skips it.
 
+Maven runs all these steps for one module before it moves to the next. GitVer therefore creates the tags
+only when `gitver-extension:tag` has reached every module of the reactor. If a module fails, no tags are created.
+Release mode is not passed as a user property, so tests and nested Maven builds run as usual.
+
 You can also use the extension's full coordinates with the group ID and version.
-Deployment is a separate goal. To deploy in the same invocation, run
+To deploy in the same invocation, set the phase to `deploy`. The tags then follow the deployment of the last module,
+including plugins that upload the whole reactor at the end, such as `central-publishing-maven-plugin`.
 
 ```bash
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 For CI builds with a detached HEAD, pass the branch whose rules should apply.

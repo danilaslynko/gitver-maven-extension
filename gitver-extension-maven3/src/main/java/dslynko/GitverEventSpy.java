@@ -27,8 +27,12 @@ public class GitverEventSpy extends AbstractEventSpy {
     private static final List<String> TAG_GOALS = getPossibleGoals(TagMojo.GOAL);
     private static final List<String> PRE_RELEASE_CHECKS_GOALS = getPossibleGoals(PreReleaseChecksMojo.GOAL);
 
+    private final GitverVersioning versioning;
+
     @Inject
-    private GitverVersioning versioning;
+    public GitverEventSpy(GitverVersioning versioning) {
+        this.versioning = versioning;
+    }
 
     private static List<String> getPossibleGoals(String goal) {
         return List.of(
@@ -44,9 +48,10 @@ public class GitverEventSpy extends AbstractEventSpy {
         switch (event) {
             case MavenExecutionRequest executionRequest -> {
                 var goals = new ArrayList<String>();
+                var release = false;
                 for (var goal : executionRequest.getGoals()) {
                     if (RELEASE_GOALS.contains(goal)) {
-                        executionRequest.getUserProperties().setProperty(ConfigUtils.GITVER_RELEASE_PROPERTY, "true");
+                        release = true;
                         var releaseLifecycleGoal = SessionProperties.getProperty(executionRequest, ConfigUtils.GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY);
                         goals.add(PRE_RELEASE_CHECKS_GOALS.getLast());
                         goals.add("clean");
@@ -61,6 +66,8 @@ public class GitverEventSpy extends AbstractEventSpy {
                     }
                 }
                 executionRequest.setGoals(goals);
+                // Не пользовательским свойством: Maven передал бы его в JVM тестов и во вложенные сборки
+                versioning.setReleaseGoal(release);
             }
             case ExecutionEvent executionEvent when executionEvent.getType() == ExecutionEvent.Type.ProjectStarted -> {
                 var project = executionEvent.getProject();

@@ -36,7 +36,10 @@ and passes its arguments to `mvn`.
 
 How a version is calculated:
 
-1. `GitverEventSpy` expands `gitver-extension:release` into `prerelease-checks clean verify tag`.
+1. `GitverEventSpy` expands `gitver-extension:release` into `prerelease-checks clean <phase> tag`.
+   `ConfigUtils.readReleaseLifecycleGoal` picks the phase: the `gitver-extension.releaseLifecycleGoal` property,
+   then `<releaseLifecycleGoal>` of the matching branch, then the top-level one, then `verify`. This happens before
+   any POM is read, so it reads `.mvn/gitver.xml` on its own.
 2. The adapter's `GitverVersioning` reads the config, and `GitverMavenModulesTraverser` turns POMs into `GitverModule`
    objects: coordinates, path, and dependencies between modules.
 3. `GitverSeparateModuleVersionProcessor` or, with `<uniVersion/>`, `GitverUniModuleVersionProcessor` finds the last
@@ -73,7 +76,7 @@ When you fix one, check whether the other needs the same change. Code that does 
 - Integration tests run Maven inside the test JVM through `MavenRunner`. It changes system properties, so the tests
   must run sequentially. Do not speed them up with `forkCount` or parallel execution, reduce the number of Maven runs instead.
 - For releases in integration tests, pass `-Dgitver-extension.releaseLifecycleGoal=validate` unless the test needs
-  a later phase.
+  a later phase. One release test per adapter sets `<releaseLifecycleGoal>` in `gitver.xml` instead.
 - Integration tests use the extension from the local Maven repository. `verify` installs it there before they run,
   but running `failsafe:integration-test` directly tests whatever was installed last.
 

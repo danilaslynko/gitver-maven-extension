@@ -73,6 +73,9 @@
 </config>
 ```
 
+Неизвестные элементы Gitver пропускает, но называет их в предупреждении в логе, чтобы опечатка в имени настройки
+не осталась незамеченной.
+
 ### Версии в Maven 4
 
 Для автоматической версии в POM 4.1.0 опустите элемент `<version>` самого проекта.
@@ -176,17 +179,11 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ### Поддержка автоматического релиза
 
 Расширение создает goal с названием `gitver-extension:release`. Допустимы варианты с группой и версией.
-Аналогично вызову `gitver-extension:prerelease-checks clean verify gitver-extension:tag`.
+Аналогично вызову `gitver-extension:prerelease-checks clean <фаза релиза> gitver-extension:tag`, где фаза релиза
+по умолчанию `verify`, см. [Выбор фазы релиза](#выбор-фазы-релиза).
 Maven выполняет все шаги для одного модуля, прежде чем перейти к следующему. Поэтому теги ставятся, только когда
 `gitver-extension:tag` дошёл до каждого модуля реактора. Если какой-то модуль упал, тегов не будет.
 Режим релиза не передаётся пользовательским свойством, поэтому тесты и вложенные сборки Maven идут как обычно.
-
-Чтобы выложить артефакты в той же команде, укажите фазу `deploy`. Тогда теги ставятся после деплоя последнего модуля,
-в том числе после плагинов, которые выгружают весь реактор в конце, например `central-publishing-maven-plugin`:
-
-```bash
-mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
-```
 
 В случае если команда выполняется в `detached HEAD` среде (например, в CI/CD), то расширение определит текущую ветку
 как HEAD. Однако если поведение не устраивает, то можно явно указать желаемую ветку с помощью -D параметра:
@@ -194,11 +191,55 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 mvn gitver-extension:release -Dgitver-extension.branch=master
 ```
 
-По умолчанию во время релиза выполняется goal `verify`. Это можно изменить с помощью параметра
-`-Dgitver-extension.releaseLifecycleGoal`:
+#### Выбор фазы релиза
+
+Чтобы выложить артефакты в той же команде, укажите фазу `deploy`. Тогда теги ставятся после деплоя последнего модуля,
+в том числе после плагинов, которые выгружают весь реактор в конце, например `central-publishing-maven-plugin`.
+Чтобы остановиться на сборке артефактов, укажите `package`. Значение - одна фаза или одна цель плагина.
+
+Gitver берёт фазу из первого источника, где она задана:
+
+| Источник | На что действует |
+| --- | --- |
+| `-Dgitver-extension.releaseLifecycleGoal` или переменная окружения `GITVER_EXTENSION_RELEASELIFECYCLEGOAL` | Текущий запуск |
+| `<releaseLifecycleGoal>` в подходящем `<branch>` файла `.mvn/gitver.xml` | Релизы с этой ветки |
+| `<releaseLifecycleGoal>` на верхнем уровне `.mvn/gitver.xml` | Релизы с веток без своей настройки |
+| Ничего не задано | `verify` |
+
+Свойство удобно для разового релиза или когда решение о публикации принимает задача CI:
+
 ```bash
-mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
+
+`.mvn/gitver.xml` подходит, когда фаза зависит от ветки. В примере релизы с `master` и `release/.*` выкладываются,
+а с остальных веток заканчиваются на `verify`:
+
+```xml
+<config>
+    <branch pattern="master|release/.*">
+        <strategy>PATCH</strategy>
+        <snapshotSuffix/>
+        <releaseLifecycleGoal>deploy</releaseLifecycleGoal>
+    </branch>
+    <branch pattern=".*">
+        <strategy>PATCH</strategy>
+    </branch>
+</config>
+```
+
+`<releaseLifecycleGoal>` читает Gitver 2.2.0 и новее. Более старые версии пропускают элемент и выполняют релиз
+с `verify`, то есть ставят теги без деплоя. Обновите `.mvn/extensions.xml`, прежде чем полагаться на этот элемент.
+
+Чтобы задать фазу для всех релизов проекта, добавьте свойство в `.mvn/maven.config`. Maven добавляет этот файл
+к каждой команде в проекте:
+
+```
+-Dgitver-extension.releaseLifecycleGoal=deploy
+```
+
+Свойство влияет только на `gitver-extension:release`. Оно действует на всех ветках и на локальные релизы
+на машинах разработчиков. Как и любой `-D`, оно попадёт и в JVM тестов, но там ни на что не влияет.
 
 #### gitver-extension:prerelease-checks
 

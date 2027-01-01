@@ -1,6 +1,5 @@
 package dslynko.utils;
 
-import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
 
 import java.util.Properties;
@@ -28,10 +27,6 @@ public class SessionProperties {
 
     public static String getProperty(MavenSession session, String property) {
         return ConfigUtils.getProperty(getUserProperties(session), getSystemProperties(session), property);
-    }
-
-    public static String getProperty(MavenExecutionRequest request, String property) {
-        return ConfigUtils.getProperty(request.getUserProperties(), request.getSystemProperties(), property);
     }
 
     private static Properties jvmSystemProperties() {

@@ -13,6 +13,12 @@ runs:
         curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.12/binaries/apache-maven-3.9.12-bin.tar.gz | tar -xz -C "$RUNNER_TEMP"
         echo "$RUNNER_TEMP/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
 
+    # Время и поток в каждой строке лога Maven: по ним видно, где сборка стоит и что идёт параллельно
+    - name: Configure Maven log
+      shell: bash
+      run: |
+        echo "MAVEN_OPTS=-Dorg.slf4j.simpleLogger.showDateTime=true -Dorg.slf4j.simpleLogger.dateTimeFormat=HH:mm:ss.SSS -Dorg.slf4j.simpleLogger.showThreadName=true" >> "$GITHUB_ENV"
+
     - name: Install Maven 4.0.0-rc-6
       if: inputs.maven4 == 'true'
       shell: bash

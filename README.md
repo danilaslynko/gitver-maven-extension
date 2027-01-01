@@ -281,3 +281,7 @@ mvn -pl gitver-extension-maven4 -am verify -Dmaven4.home=/path/to/apache-maven-4
 
 Use composition between project classes. Only extend classes from external APIs such as
 Maven. `InheritanceTest` enforces this rule.
+
+## License
+
+GitVer is licensed under the [Apache License, Version 2.0](LICENSE) starting with version 2.2.0.

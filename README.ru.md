@@ -277,3 +277,7 @@ mvn -pl gitver-extension-maven4 -am verify -Dmaven4.home=/path/to/apache-maven-4
 Внутри проекта используйте композицию. Наследование допустимо только от классов внешних API, например Maven. Это проверяет `InheritanceTest`.
 
 Для Maven 3 добавьте `.gitver-pom.xml` в `.gitignore` проекта. Этот файл генерируется при сборке.
+
+## Лицензия
+
+С версии 2.2.0 GitVer распространяется по [лицензии Apache 2.0](LICENSE).

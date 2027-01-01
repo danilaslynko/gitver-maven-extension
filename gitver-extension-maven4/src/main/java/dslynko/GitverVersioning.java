@@ -26,11 +26,25 @@ import java.util.Map;
 @Slf4j
 public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
     private MavenSession session;
+
+    /**
+     * Запущена цель {@code gitver-extension:release}. Выставляет {@link GitverEventSpy} до чтения pom.
+     */
+    private volatile boolean releaseGoal;
+
     private Config config;
     private GitverModule uniVersionRoot;
     private Map<String, GitverVersionedModuleInfo> managedModules = Map.of();
     private Map<String, String> declaredVersions = Map.of();
     private Map<Path, String> versionsByPom = Map.of();
+
+    public void setReleaseGoal(boolean releaseGoal) {
+        this.releaseGoal = releaseGoal;
+    }
+
+    public boolean isReleaseGoal() {
+        return releaseGoal;
+    }
 
     @Override
     public void afterSessionStart(MavenSession session) {
@@ -51,6 +65,9 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
         var git = new Git(pom);
         var sessionConfig = ConfigUtils.readSessionConfig(
                 SessionProperties.getUserProperties(session), SessionProperties.getSystemProperties(session), git);
+        if (releaseGoal) {
+            sessionConfig.setRelease(true);
+        }
         config = ConfigUtils.readXmlConfig(sessionConfig, projectRoot);
         var modulesTraverser = new GitverMavenModulesTraverser(projectRoot, git, config);
         var rootPom = new File(projectRoot, "pom.xml");

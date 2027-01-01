@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static dslynko.testutils.GitUtils.assertNoTagExists;
 import static dslynko.testutils.GitUtils.assertTagPointsOnCommit;
 import static dslynko.testutils.GitUtils.getLastCommit;
@@ -110,6 +111,24 @@ class GitverExtensionUniVersionIT {
         assertTagPointsOnCommit(git, "module-a-0.2.0", commit3);
         assertNoTagExists(git, "module-b-0.2.0");
         assertNoTagExists(git, "test-project-0.2.0");
+    }
+
+    @Test
+    void shouldNotTagWhenLaterModuleFails() throws Exception {
+        createMultiModuleProject();
+        var brokenSources = new File(testProjectDir, "module-b/src/main/java");
+        brokenSources.mkdirs();
+        Files.writeString(new File(brokenSources, "Broken.java").toPath(), "public class Broken {");
+        git.execute("add", ".");
+        git.execute("commit", "-m", "Initial commit");
+
+        maven.addArguments("gitver-extension:release");
+        maven.addArguments("-Dgitver-extension.releaseLifecycleGoal=compile");
+        assertThatThrownBy(maven::execute).isInstanceOf(AssertionError.class);
+
+        // Корневой модуль собран раньше сломанного, но тег ставится только после сборки всего реактора
+        assertNoTagExists(git, "test-project-0.1.0");
+        assertTextInLog(maven, "Deferring tag until the whole reactor is built tag=test-project-0.1.0");
     }
 
     @Test

@@ -1,0 +1,28 @@
+name: Set up Maven
+description: Installs the Maven versions GitVer is tested with and configures Git for the tests
+inputs:
+  maven4:
+    description: Also install Maven 4 and export MAVEN4_HOME for the Maven 4 integration tests
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install Maven 3.9.12
+      shell: bash
+      run: |
+        curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.12/binaries/apache-maven-3.9.12-bin.tar.gz | tar -xz -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/apache-maven-3.9.12/bin" >> "$GITHUB_PATH"
+
+    - name: Install Maven 4.0.0-rc-6
+      if: inputs.maven4 == 'true'
+      shell: bash
+      run: |
+        curl -fsSL https://archive.apache.org/dist/maven/maven-4/4.0.0-rc-6/binaries/apache-maven-4.0.0-rc-6-bin.tar.gz | tar -xz -C "$RUNNER_TEMP"
+        echo "MAVEN4_HOME=$RUNNER_TEMP/apache-maven-4.0.0-rc-6" >> "$GITHUB_ENV"
+
+    # Тесты коммитят во временные репозитории, релиз ставит аннотированный тег
+    - name: Configure Git
+      shell: bash
+      run: |
+        git config --global user.name "github-actions[bot]"
+        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"

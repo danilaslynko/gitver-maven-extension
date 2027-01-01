@@ -2,6 +2,8 @@
 
 **English** · [Русский](README.ru.md)
 
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.danilaslynko/gitver-extension-maven3)](https://central.sonatype.com/artifact/io.github.danilaslynko/gitver-extension-maven3)
+
 GitVer calculates Maven project versions from Git tags before the build starts. You can release a
 project without committing version bumps or rewriting `pom.xml` in CI. GitVer supports semantic
 versioning, custom tag formats, and multi-module builds with shared or independent versions.
@@ -11,13 +13,13 @@ and [axion-release-plugin](https://github.com/allegro/axion-release-plugin).
 
 ## Getting started
 
-GitVer 2.x requires JDK 21. [Build and install the extensions locally](#building-gitver)
-before using the snapshot below. Choose one artifact for the Maven version that runs your build.
+GitVer 2.x requires JDK 21 and is published to Maven Central. Use the latest version from the badge above.
+Choose one artifact for the Maven version that runs your build.
 
 | Maven | Artifact | Tested with |
 | --- | --- | --- |
-| 3 | `dslynko:gitver-extension-maven3` | 3.9.12 |
-| 4 (experimental) | `dslynko:gitver-extension-maven4` | 4.0.0-rc-6 with POM 4.1.0 |
+| 3 | `io.github.danilaslynko:gitver-extension-maven3` | 3.9.12 |
+| 4 (experimental) | `io.github.danilaslynko:gitver-extension-maven4` | 4.0.0-rc-6 with POM 4.1.0 |
 
 If you are upgrading from 1.x, update the extension coordinates in `.mvn/extensions.xml`.
 You can keep your existing `.mvn/gitver.xml` and short goal names.
@@ -31,9 +33,9 @@ For Maven 4, change the artifact ID to `gitver-extension-maven4`.
 <extensions xmlns="http://maven.apache.org/EXTENSIONS/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:schemaLocation="http://maven.apache.org/EXTENSIONS/1.0.0 http://maven.apache.org/xsd/core-extensions-1.0.0.xsd">
     <extension>
-        <groupId>dslynko</groupId>
+        <groupId>io.github.danilaslynko</groupId>
         <artifactId>gitver-extension-maven3</artifactId>
-        <version>2.0.0-SNAPSHOT</version>
+        <version>2.1.0</version>
     </extension>
 </extensions>
 ```
@@ -108,12 +110,12 @@ of the build. Use these properties for internal dependencies in the root POM.
 <dependencyManagement>
     <dependencies>
         <dependency>
-            <groupId>dslynko</groupId>
+            <groupId>com.example</groupId>
             <artifactId>module-1</artifactId>
             <version>${gitver.module-1.version}</version>
         </dependency>
         <dependency>
-            <groupId>dslynko</groupId>
+            <groupId>com.example</groupId>
             <artifactId>module-2</artifactId>
             <version>${gitver.module-2.version}</version>
         </dependency>
@@ -173,7 +175,7 @@ to the current worktree. Worktrees share tags and have their own branch selectio
 ```bash
 git worktree add ../project-release release-branch
 cd ../project-release
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 For a detached HEAD, specify the branch with `-Dgitver-extension.branch=<branch>`.
@@ -189,11 +191,16 @@ The `gitver-extension:release` goal enables release mode and runs these steps in
 4. `gitver-extension:tag` creates an annotated tag using `<tagFormat>` and `<tagMessage>`
    and pushes it to `origin`. If the tag already exists locally, GitVer skips it.
 
+Maven runs all these steps for one module before it moves to the next. GitVer therefore creates the tags
+only when `gitver-extension:tag` has reached every module of the reactor. If a module fails, no tags are created.
+Release mode is not passed as a user property, so tests and nested Maven builds run as usual.
+
 You can also use the extension's full coordinates with the group ID and version.
-Deployment is a separate goal. To deploy in the same invocation, run
+To deploy in the same invocation, set the phase to `deploy`. The tags then follow the deployment of the last module,
+including plugins that upload the whole reactor at the end, such as `central-publishing-maven-plugin`.
 
 ```bash
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 For CI builds with a detached HEAD, pass the branch whose rules should apply.
@@ -228,6 +235,33 @@ mvn clean verify -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-6
 ```
 
 The `verify` build installs the artifacts in the local repository before the integration tests run.
+
+## CI
+
+Every pull request and push to `main` builds the project and runs all tests, including the Maven 4 integration tests.
+Trivy reports vulnerabilities to the Security tab and fails the build on critical ones that have a fix.
+
+## Releasing GitVer
+
+GitVer releases itself. Run the **Release** workflow on `main` from the GitHub Actions tab.
+The workflow tests and installs the extension built from the same commit, enables it through `.mvn/extensions.xml`,
+and deploys the project in release mode. The minor version grows from the last `v*` tag and all modules share
+one version. The tag `v<version>` goes to `origin` only after Maven Central publishes the artifacts.
+Changes only in `vscode`, `.github`, or the READMEs do not produce a new version.
+
+The workflow needs these repository secrets.
+
+| Secret | Value |
+| --- | --- |
+| `MAVEN_CENTRAL_USERNAME` | User token name from [central.sonatype.com](https://central.sonatype.com/account) |
+| `MAVEN_CENTRAL_PASSWORD` | User token password |
+| `GPG_PRIVATE_KEY` | ASCII-armored private key that signs the artifacts |
+| `MAVEN_GPG_PASSPHRASE` | Passphrase of that key |
+| `RELEASE_DEPLOY_KEY` | Private SSH key of the deploy key with write access. The `main` ruleset lets it push the tags and `.mvn/extensions.xml` |
+
+Changes reach `main` only through pull requests with green `build` and `trivy` checks,
+and `release/*` only through pull requests. Neither accepts force pushes or deletion.
+New branches must be named `pre-master/*`, `pre-release/*`, or `release/*`.
 
 ## Project structure
 

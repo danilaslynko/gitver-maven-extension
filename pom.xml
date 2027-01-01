@@ -14,8 +14,9 @@
 
     <licenses>
         <license>
-            <name>MIT License</name>
-            <url>https://opensource.org/license/mit</url>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
         </license>
     </licenses>
 
@@ -163,6 +164,33 @@
         <plugins>
             <plugin>
                 <artifactId>maven-install-plugin</artifactId>
+            </plugin>
+            <!-- LICENSE и NOTICE внутри каждого jar: Apache 2.0 требует передавать их вместе с кодом.
+                 add-resource не перекрывает <resources> модулей, в отличие от объявления ресурсов здесь -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.9.0</version>
+                <executions>
+                    <execution>
+                        <id>add-license</id>
+                        <goals>
+                            <goal>add-resource</goal>
+                        </goals>
+                        <configuration>
+                            <resources>
+                                <resource>
+                                    <directory>${maven.multiModuleProjectDirectory}</directory>
+                                    <targetPath>META-INF</targetPath>
+                                    <includes>
+                                        <include>LICENSE</include>
+                                        <include>NOTICE</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

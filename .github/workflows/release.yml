@@ -80,6 +80,6 @@ jobs:
             echo "GitVer $version is already used"
             exit 0
           fi
-          git commit -m "ci: собирать проект GitVer $version"
+          git commit -m "ci: build with GitVer $version"
           git pull --rebase origin main
           git push origin HEAD:main

@@ -32,9 +32,10 @@ class ConfigXmlReaderTest {
                         <snapshotSuffix/>
                         <tagFormat>${artifactId}-${version}</tagFormat>
                         <unknown><tagFormat>ignored</tagFormat></unknown>
+                        <releaseLifecycleGoal> deploy </releaseLifecycleGoal>
                     </branch>
                     <tagMessage>release<!-- comment --> <![CDATA[<${version}>]]> &amp; more</tagMessage>
-                    <branch pattern=".*"/>
+                    <branch pattern=".*" typo="x"/>
                     <excludePaths>docs, samples ,,</excludePaths>
                 </config>
                 """);
@@ -46,6 +47,9 @@ class ConfigXmlReaderTest {
         assertThat(main.getSnapshotSuffix()).isEmpty();
         assertThat(main.getTagFormat()).isEqualTo("${artifactId}-${version}");
         assertThat(main.getForbidRelease()).isNull();
+        assertThat(main.getReleaseLifecycleGoal()).isEqualTo("deploy");
+        assertThat(root.getConfig().getReleaseLifecycleGoal()).isNull();
+        assertThat(root.getUnknownNames()).containsExactly("unknown", "typo");
         assertThat(root.getConfig().getSnapshotSuffix()).isNull();
         assertThat(root.getConfig().getTagMessage()).isEqualTo("release <${version}> & more");
         assertThat(root.getConfig().getExcludePaths()).containsExactly("docs", "samples");
@@ -61,6 +65,7 @@ class ConfigXmlReaderTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "<config><tagMessage>", "<config/><config/>",
             "<config><forbidRelease>ture</forbidRelease></config>",
+            "<config><releaseLifecycleGoal>install deploy</releaseLifecycleGoal></config>",
             "<config><branch><strategy>MINOR</strategy></branch></config>",
             "<config><branch pattern='x'><strategy>minor</strategy></branch></config>"})
     void shouldNameFileWhenConfigIsInvalid(String xml) {

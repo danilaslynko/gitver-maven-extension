@@ -19,8 +19,17 @@ public class ConfigUtils {
     public static final String GITVER_RELEASE_PROPERTY = "gitver-extension.release";
     public static final String GITVER_BRANCH_PROPERTY = "gitver-extension.branch";
     public static final String GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY = "gitver-extension.releaseLifecycleGoal";
+    public static final String DEFAULT_RELEASE_LIFECYCLE_GOAL = "verify";
 
     public static File findProjectRoot(File pomFile) {
+        var projectRoot = findProjectRootOrNull(pomFile);
+        if (projectRoot == null) {
+            throw new RuntimeException("Can not find root directory for pom " + pomFile);
+        }
+        return projectRoot;
+    }
+
+    private static File findProjectRootOrNull(File pomFile) {
         var current = pomFile.getParentFile();
         while (current != null) {
             var mvnDir = new File(current, ".mvn");
@@ -29,7 +38,30 @@ public class ConfigUtils {
             }
             current = current.getParentFile();
         }
-        throw new RuntimeException("Can not find root directory for pom " + pomFile);
+        return null;
+    }
+
+    /**
+     * Фаза или цель, которую выполняет {@code gitver-extension:release} между проверками и тегами: свойство
+     * {@value #GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY}, иначе {@code <releaseLifecycleGoal>} подходящей ветки,
+     * иначе общий из {@code gitver.xml}, иначе {@value #DEFAULT_RELEASE_LIFECYCLE_GOAL}.
+     * <p>
+     * Цель разворачивается до чтения первого pom, поэтому конфиг здесь читается отдельно от расчёта версий.
+     *
+     * @param pom pom, с которого запущен Maven; {@code null}, если его нет
+     */
+    public static String readReleaseLifecycleGoal(Properties userProperties, Properties systemProperties, File pom) {
+        var property = getProperty(userProperties, systemProperties, GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY);
+        if (StringUtils.isNotBlank(property)) {
+            return ConfigXmlReader.parseTask("-D" + GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY, property.trim());
+        }
+        var projectRoot = pom == null ? null : findProjectRootOrNull(pom);
+        if (projectRoot == null || !new File(projectRoot, ".mvn/gitver.xml").isFile()) {
+            return DEFAULT_RELEASE_LIFECYCLE_GOAL;
+        }
+        var sessionConfig = readSessionConfig(userProperties, systemProperties, new Git(pom));
+        var goal = readXmlConfig(sessionConfig, projectRoot).getReleaseLifecycleGoal();
+        return Objects.toString(goal, DEFAULT_RELEASE_LIFECYCLE_GOAL);
     }
 
     public static Config readXmlConfig(SessionConfig sessionConfig, File projectRoot) {
@@ -77,6 +109,9 @@ public class ConfigUtils {
                 if (branchConfig.getConfig().getUniVersionRoot() != null) {
                     result.setUniVersionRoot(branchConfig.getConfig().getUniVersionRoot());
                 }
+                if (branchConfig.getConfig().getReleaseLifecycleGoal() != null) {
+                    result.setReleaseLifecycleGoal(branchConfig.getConfig().getReleaseLifecycleGoal());
+                }
 
                 result.getExcludePaths().addAll(branchConfig.getConfig().getExcludePaths());
             }
@@ -114,6 +149,9 @@ public class ConfigUtils {
         }
         if (result.getUniVersionRoot() == null) {
             result.setUniVersionRoot(root.getConfig().getUniVersionRoot());
+        }
+        if (result.getReleaseLifecycleGoal() == null) {
+            result.setReleaseLifecycleGoal(root.getConfig().getReleaseLifecycleGoal());
         }
 
         result.getExcludePaths().addAll(root.getConfig().getExcludePaths());

@@ -2,6 +2,7 @@ package dslynko.config.xml;
 
 import dslynko.config.Config;
 import dslynko.config.IncrementStrategy;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
@@ -19,8 +20,11 @@ import java.util.stream.Stream;
  * Читает {@code gitver.xml} парсером из JDK. Файл читается при каждом запуске Maven, а библиотека
  * для привязки XML к объектам только на свою загрузку тратила больше времени, чем весь остальной расчёт версий.
  * <p>
- * Настройку можно задать и элементом, и атрибутом. Неизвестные имена игнорируются.
+ * Настройку можно задать и элементом, и атрибутом. Неизвестные имена не ошибка, чтобы конфиг с настройкой
+ * из более новой версии читался и старой, но о них предупреждает лог: опечатка в имени иначе молча
+ * вернула бы значение по умолчанию.
  */
+@Slf4j
 public class ConfigXmlReader {
 
     public static ConfigRootXml read(File file) {
@@ -32,7 +36,11 @@ public class ConfigXmlReader {
         try (var input = new FileInputStream(file)) {
             var reader = factory.createXMLStreamReader(input);
             try {
-                return readRoot(reader);
+                var root = readRoot(reader);
+                if (!root.getUnknownNames().isEmpty()) {
+                    log.warn("gitver: ignoring unknown settings file={} names={}", file, root.getUnknownNames());
+                }
+                return root;
             } finally {
                 reader.close();
             }
@@ -46,13 +54,15 @@ public class ConfigXmlReader {
             // комментарии и инструкции до корневого элемента
         }
         var root = new ConfigRootXml();
-        readAttributes(reader, root.getConfig());
+        readAttributes(reader, root.getConfig(), root.getUnknownNames());
         while (nextChild(reader)) {
             if ("branch".equals(reader.getLocalName())) {
-                root.getBranch().add(readBranch(reader));
+                root.getBranch().add(readBranch(reader, root.getUnknownNames()));
             } else {
                 var name = reader.getLocalName();
-                setProperty(root.getConfig(), name, readText(reader));
+                if (!setProperty(root.getConfig(), name, readText(reader))) {
+                    root.getUnknownNames().add(name);
+                }
             }
         }
         // Проверяет, что после корневого элемента нет мусора
@@ -62,18 +72,18 @@ public class ConfigXmlReader {
         return root;
     }
 
-    private static BranchXml readBranch(XMLStreamReader reader) throws XMLStreamException {
+    private static BranchXml readBranch(XMLStreamReader reader, List<String> unknownNames) throws XMLStreamException {
         var location = reader.getLocation();
         var config = new Config();
         var pattern = reader.getAttributeValue(null, "pattern");
-        readAttributes(reader, config);
+        readAttributes(reader, config, unknownNames);
         while (nextChild(reader)) {
             var name = reader.getLocalName();
             var value = readText(reader);
             if ("pattern".equals(name)) {
                 pattern = value;
-            } else {
-                setProperty(config, name, value);
+            } else if (!setProperty(config, name, value)) {
+                unknownNames.add(name);
             }
         }
         if (pattern == null) {
@@ -82,9 +92,20 @@ public class ConfigXmlReader {
         return new BranchXml(pattern, config);
     }
 
-    private static void readAttributes(XMLStreamReader reader, Config config) {
+    /**
+     * Атрибуты с префиксом, например {@code xsi:schemaLocation}, к настройкам не относятся и пропускаются,
+     * {@code pattern} читает {@link #readBranch}.
+     */
+    private static void readAttributes(XMLStreamReader reader, Config config, List<String> unknownNames) {
         for (int i = 0; i < reader.getAttributeCount(); i++) {
-            setProperty(config, reader.getAttributeLocalName(i), reader.getAttributeValue(i));
+            var prefix = reader.getAttributePrefix(i);
+            var name = reader.getAttributeLocalName(i);
+            if ((prefix != null && !prefix.isEmpty()) || "pattern".equals(name)) {
+                continue;
+            }
+            if (!setProperty(config, name, reader.getAttributeValue(i))) {
+                unknownNames.add(name);
+            }
         }
     }
 
@@ -127,7 +148,10 @@ public class ConfigXmlReader {
         return text.toString();
     }
 
-    private static void setProperty(Config config, String name, String value) {
+    /**
+     * @return {@code false}, если настройки с таким именем нет
+     */
+    private static boolean setProperty(Config config, String name, String value) {
         switch (name) {
             case "strategy" -> config.setStrategy(parseStrategy(value.trim()));
             case "versionFormat" -> config.setVersionFormat(value);
@@ -139,9 +163,29 @@ public class ConfigXmlReader {
             case "uniVersion" -> config.setUniVersion(parseFlag(name, value.trim()));
             case "uniVersionRoot" -> config.setUniVersionRoot(value.trim());
             case "excludePaths" -> config.setExcludePaths(parseList(value));
+            case "releaseLifecycleGoal" -> config.setReleaseLifecycleGoal(parseTask("<" + name + ">", value.trim()));
             default -> {
+                return false;
             }
         }
+        return true;
+    }
+
+    /**
+     * Одна фаза или цель Maven. Значение с пробелом - ошибка: Maven принял бы {@code install deploy}
+     * за одну несуществующую задачу.
+     *
+     * @param source откуда значение, для сообщения об ошибке
+     * @return {@code null} для пустого значения
+     */
+    public static String parseTask(String source, String value) {
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.chars().anyMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException(source + " must be a single phase or goal value=" + value);
+        }
+        return value;
     }
 
     private static IncrementStrategy parseStrategy(String value) {

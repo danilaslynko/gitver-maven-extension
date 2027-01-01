@@ -17,6 +17,7 @@ import static dslynko.testutils.GitUtils.assertTagPointsOnCommit;
 import static dslynko.testutils.GitUtils.getLastCommit;
 import static dslynko.testutils.GitUtils.initWithLocalOrigin;
 import static dslynko.testutils.MavenAssertions.assertTextInLog;
+import static dslynko.testutils.MavenAssertions.assertTextNotInLog;
 import static dslynko.testutils.MavenAssertions.assertVersionCalculated;
 
 class GitverExtensionSeparateVersionsIT {
@@ -69,8 +70,10 @@ class GitverExtensionSeparateVersionsIT {
                         <snapshotSuffix/>
                         <tagFormat>${artifactId}-${version}</tagFormat>
                         <versionFormat>${version.major}.${version.minor}</versionFormat>
+                        <releaseLifecycleGoal>validate</releaseLifecycleGoal>
                     </branch>
                     <tagMessage>Release ${version}</tagMessage>
+                    <releaseLifecycleGoal>no-such-phase</releaseLifecycleGoal>
                 </config>
                 """;
         Files.writeString(new File(testProjectDir, ".mvn/gitver.xml").toPath(), gitverConfig);
@@ -83,11 +86,12 @@ class GitverExtensionSeparateVersionsIT {
         git.execute("add", ".");
         git.execute("commit", "-m", "Add feature for release");
 
+        // Фаза берётся из конфига ветки, а не из общего и не verify по умолчанию: тот собрал бы ресурсы
         maven.addArguments("gitver-extension:release");
-        maven.addArguments("-Dgitver-extension.releaseLifecycleGoal=validate");
         maven.execute();
 
         assertVersionCalculated(maven, "test-project", "1.0");
+        assertTextNotInLog(maven, "(default-resources)");
 
         String tags = git.executeAndGetOutput("tag", "--list");
         assertThat(tags).contains("test-project-1.0.6");

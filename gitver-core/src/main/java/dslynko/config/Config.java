@@ -23,5 +23,6 @@ public class Config {
     private Boolean forbidRelease;
     private Boolean uniVersion;
     private String uniVersionRoot;
+    private String releaseLifecycleGoal;
     private List<String> excludePaths = new ArrayList<>();
 }

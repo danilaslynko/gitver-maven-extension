@@ -73,6 +73,7 @@ Change `master` to `main` if that is your default branch. Each branch you build 
 The example increments the minor version on `master` and the patch version on `release/.*`.
 Use `MAJOR` for a major version bump. An empty `<snapshotSuffix/>` disables the suffix.
 Omitting the setting keeps the default `SNAPSHOT` suffix.
+GitVer ignores unknown elements and logs a warning naming them, so a misspelled setting shows up in the build log.
 
 Run `mvn validate` to see the calculated version in the build log.
 
@@ -187,7 +188,8 @@ The `gitver-extension:release` goal enables release mode and runs these steps in
 1. `gitver-extension:prerelease-checks` checks the branch policy and fails if tracked files
    have uncommitted changes. Untracked files are ignored.
 2. `clean` removes the previous build output.
-3. `verify` builds and verifies the project.
+3. The release phase, `verify` by default, builds and verifies the project.
+   See [Choosing the release phase](#choosing-the-release-phase).
 4. `gitver-extension:tag` creates an annotated tag using `<tagFormat>` and `<tagMessage>`
    and pushes it to `origin`. If the tag already exists locally, GitVer skips it.
 
@@ -196,24 +198,61 @@ only when `gitver-extension:tag` has reached every module of the reactor. If a m
 Release mode is not passed as a user property, so tests and nested Maven builds run as usual.
 
 You can also use the extension's full coordinates with the group ID and version.
-To deploy in the same invocation, set the phase to `deploy`. The tags then follow the deployment of the last module,
-including plugins that upload the whole reactor at the end, such as `central-publishing-maven-plugin`.
-
-```bash
-mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
-```
-
 For CI builds with a detached HEAD, pass the branch whose rules should apply.
 
 ```bash
 mvn gitver-extension:release -Dgitver-extension.branch=master
 ```
 
-To stop the build phase at `package` before tagging, override the default `verify` phase.
+### Choosing the release phase
+
+To deploy in the same invocation, set the release phase to `deploy`. The tags then follow the deployment
+of the last module, including plugins that upload the whole reactor at the end, such as `central-publishing-maven-plugin`.
+To stop at `package`, set it to `package`. The value is a single phase or a single plugin goal.
+
+GitVer takes the release phase from the first source that sets it.
+
+| Source | Applies to |
+| --- | --- |
+| `-Dgitver-extension.releaseLifecycleGoal` or the `GITVER_EXTENSION_RELEASELIFECYCLEGOAL` environment variable | The current invocation |
+| `<releaseLifecycleGoal>` in a matching `<branch>` of `.mvn/gitver.xml` | Releases from that branch |
+| `<releaseLifecycleGoal>` at the top level of `.mvn/gitver.xml` | Releases from any branch without its own setting |
+| Default | `verify` |
+
+Use the property for a one-off release or when the CI job decides what to publish.
 
 ```bash
-mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
+
+Use `.mvn/gitver.xml` when the phase depends on the branch. In the following example, releases from
+`master` and `release/.*` are deployed, and releases from other branches stop after `verify`.
+
+```xml
+<config>
+    <branch pattern="master|release/.*">
+        <strategy>PATCH</strategy>
+        <snapshotSuffix/>
+        <releaseLifecycleGoal>deploy</releaseLifecycleGoal>
+    </branch>
+    <branch pattern=".*">
+        <strategy>PATCH</strategy>
+    </branch>
+</config>
+```
+
+GitVer 2.2.0 and later read `<releaseLifecycleGoal>`. Earlier versions ignore the element and release with `verify`,
+so they push the tags without deploying. Update `.mvn/extensions.xml` before you rely on the element.
+
+To set the phase for every release of the project, add the property to `.mvn/maven.config`.
+Maven adds this file to every command run in the project.
+
+```
+-Dgitver-extension.releaseLifecycleGoal=deploy
+```
+
+The property affects only `gitver-extension:release`. It applies to every branch and to local releases
+on developers' machines as well. Like any `-D` option, it is also passed to test JVMs, where it has no effect.
 
 ## Building GitVer
 

@@ -8,7 +8,10 @@ import dslynko.config.xml.ConfigXmlReader;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.stream.Collectors;
@@ -19,6 +22,7 @@ public class ConfigUtils {
     public static final String GITVER_RELEASE_PROPERTY = "gitver-extension.release";
     public static final String GITVER_BRANCH_PROPERTY = "gitver-extension.branch";
     public static final String GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY = "gitver-extension.releaseLifecycleGoal";
+    public static final String GITVER_CI_BRANCH_DETECTION_PROPERTY = "gitver-extension.ciBranchDetection";
 
     public static File findProjectRoot(File pomFile) {
         var current = pomFile.getParentFile();
@@ -126,7 +130,7 @@ public class ConfigUtils {
     public static SessionConfig readSessionConfig(Properties userProperties, Properties systemProperties, Git git) {
         String branch = determineBranch(userProperties, systemProperties, git);
         if (branch == null) {
-            throw new RuntimeException("Could not determine current Git branch.\n" +
+            throw new RuntimeException("Could not determine current Git branch: HEAD is detached and no supported CI reported a branch.\n" +
                     "Please ensure you are on a branch or set the branch name using -Dgitver-extension.branch=<branch-name>");
         }
         return new SessionConfig()
@@ -149,12 +153,52 @@ public class ConfigUtils {
 
         var branch = getProperty(userProperties, systemProperties, GITVER_BRANCH_PROPERTY);
         if (StringUtils.isNotEmpty(branch)) {
-            log.debug("detached HEAD, detected branch {}", branch);
+            log.info("gitver: detached HEAD, branch from property property={} branch={}", GITVER_BRANCH_PROPERTY, branch);
             return stripRefsHeads(branch);
         }
 
-        log.debug("detached HEAD, no explicit branch info given");
-        return null;
+        if ("false".equalsIgnoreCase(getProperty(userProperties, systemProperties, GITVER_CI_BRANCH_DETECTION_PROPERTY))) {
+            log.debug("detached HEAD, CI branch detection disabled");
+            return null;
+        }
+
+        var ciBranch = CiBranchDetector.detect(environment(userProperties, systemProperties), () -> remotes(git));
+        if (ciBranch == null) {
+            log.debug("detached HEAD, no explicit branch info given and no CI branch variables found");
+            return null;
+        }
+        if (ciBranch.isTag()) {
+            throw new RuntimeException("Could not determine current Git branch: HEAD is detached and " + ciBranch.getCi() +
+                    " builds tag " + ciBranch.getName() + " (" + ciBranch.getVariable() + "), which belongs to no branch.\n" +
+                    "Set the branch whose rules should apply using -Dgitver-extension.branch=<branch-name>");
+        }
+        log.info("gitver: detached HEAD, branch from CI ci={} variable={} branch={}",
+                ciBranch.getCi(), ciBranch.getVariable(), ciBranch.getName());
+        return ciBranch.getName();
+    }
+
+    /**
+     * Maven кладёт переменные окружения в системные свойства с префиксом {@code env.}.
+     */
+    private static Map<String, String> environment(Properties userProperties, Properties systemProperties) {
+        var env = new HashMap<String, String>();
+        for (var props : new Properties[]{systemProperties, userProperties}) {
+            for (var name : props.stringPropertyNames()) {
+                if (name.startsWith("env.")) {
+                    env.put(name.substring("env.".length()), props.getProperty(name));
+                }
+            }
+        }
+        return env;
+    }
+
+    private static List<String> remotes(Git git) {
+        try {
+            return git.executeAndGetOutput("remote").lines().map(String::trim).filter(StringUtils::isNotEmpty).toList();
+        } catch (Exception e) {
+            log.debug("could not list git remotes", e);
+            return List.of();
+        }
     }
 
     private static String determineRebaseBranch(Git git) {

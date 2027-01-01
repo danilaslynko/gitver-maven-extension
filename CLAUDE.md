@@ -59,6 +59,10 @@ When you fix one, check whether the other needs the same change. Code that does 
 - **Compare paths with `Git.isInside`, not `startsWith`**, so that a change in `lib-extra` does not count for `lib`.
 - **On Maven 3 without a session (m2e, jdt.ls), `GitverVersioning` outlives checkouts and rebases.** Cached state
   must be reset when HEAD, tags, or POMs change.
+- **Release mode is not a user property.** `GitverEventSpy` passes it to `GitverVersioning` directly:
+  Maven copies user properties into test JVMs and nested builds, where they would switch on release mode.
+- **`TagMojo` tags only after the goal has reached every reactor project.** Maven runs all goals of one project
+  before the next, so tagging on the spot would push the root tag before the other modules are built and deployed.
 - **Project classes do not extend each other.** `InheritanceTest` enforces this in the adapters.
 - Keep `README.md` and `README.ru.md` in sync.
 

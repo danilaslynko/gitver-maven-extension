@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+# Теги и коммит в main пушатся deploy key: его ruleset main пропускает, а GITHUB_TOKEN нет
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  GAV_PATH: io/github/danilaslynko/gitver-extension-maven3
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # Полная история с тегами: по ним GitVer считает версию
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+
+      - uses: ./.github/actions/setup-maven
+
+      # Тесты здесь, релизная сборка их пропускает. Версию проекта считает GitVer из .mvn/extensions.xml
+      - name: Build, test and install
+        run: mvn -B -ntp install
+
+      # Первый релиз: в репозитории ещё нет .mvn/extensions.xml, GitVer берётся из этого же коммита
+      - name: Bootstrap GitVer
+        if: hashFiles('.mvn/extensions.xml') == ''
+        run: |
+          version=$(mvn -q -N help:evaluate -Dexpression=project.version -DforceStdout)
+          ./.github/scripts/write-extensions.sh "$version"
+
+      # Теги ставятся, когда Maven Central опубликовал артефакты всех модулей
+      - name: Release
+        run: mvn -B -ntp -Prelease -DskipTests gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+
+      # Следующие сборки проекта идут на только что выпущенном GitVer. Коммит ждёт, пока версия появится
+      # в repo1: иначе сборка сразу после релиза не нашла бы расширение
+      - name: Commit .mvn/extensions.xml
+        run: |
+          # Тег стоит на последнем коммите, который меняет сборку, а он не обязательно HEAD
+          version=$(git describe --tags --abbrev=0 --match 'v*' HEAD)
+          version=${version#v}
+          for attempt in $(seq 1 60); do
+            if curl -sfI "https://repo1.maven.org/maven2/$GAV_PATH/$version/gitver-extension-maven3-$version.pom" > /dev/null; then
+              break
+            fi
+            if [ "$attempt" = 60 ]; then
+              echo "::error::gitver-extension-maven3 $version did not appear in Maven Central within an hour"
+              exit 1
+            fi
+            sleep 60
+          done
+          ./.github/scripts/write-extensions.sh "$version"
+          git add .mvn/extensions.xml
+          if git diff --cached --quiet; then
+            echo "GitVer $version is already used"
+            exit 0
+          fi
+          git commit -m "ci: собирать проект GitVer $version"
+          git pull --rebase origin main
+          git push origin HEAD:main

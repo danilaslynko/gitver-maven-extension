@@ -2,6 +2,8 @@
 
 [English](README.md) · **Русский**
 
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.danilaslynko/gitver-extension-maven3)](https://central.sonatype.com/artifact/io.github.danilaslynko/gitver-extension-maven3)
+
 Источники вдохновения:
 
 * [maven-git-versioning-extension](https://github.com/qoomon/maven-git-versioning-extension)
@@ -21,10 +23,10 @@
 
 | Maven | Артефакт | Проверено на |
 | --- | --- | --- |
-| 3 | `dslynko:gitver-extension-maven3` | 3.9.12 |
-| 4 (экспериментально) | `dslynko:gitver-extension-maven4` | 4.0.0-rc-6 с POM 4.1.0 |
+| 3 | `io.github.danilaslynko:gitver-extension-maven3` | 3.9.12 |
+| 4 (экспериментально) | `io.github.danilaslynko:gitver-extension-maven4` | 4.0.0-rc-6 с POM 4.1.0 |
 
-Требуется JDK 21. До публикации соберите расширения локально по инструкции ниже.
+Требуется JDK 21. Расширения опубликованы в Maven Central, последняя версия указана на значке выше.
 При переходе с 1.x замените `gitver-extension` в `.mvn/extensions.xml` на нужный артефакт
 и обновите версию. Формат `.mvn/gitver.xml` и короткие команды не изменились.
 Для Maven 4 в примере замените окончание `-maven3` на `-maven4`.
@@ -38,9 +40,9 @@
 <extensions xmlns="http://maven.apache.org/EXTENSIONS/1.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
             xsi:schemaLocation="http://maven.apache.org/EXTENSIONS/1.0.0 http://maven.apache.org/xsd/core-extensions-1.0.0.xsd">
     <extension>
-        <groupId>dslynko</groupId>
+        <groupId>io.github.danilaslynko</groupId>
         <artifactId>gitver-extension-maven3</artifactId>
-        <version>2.0.0-SNAPSHOT</version>
+        <version>2.1.0</version>
     </extension>
 </extensions>
 ```
@@ -108,12 +110,12 @@ Gitver предоставляет вычисленную версию корня
 <dependencyManagement>
     <dependencies>
         <dependency>
-            <groupId>dslynko</groupId>
+            <groupId>com.example</groupId>
             <artifactId>module-1</artifactId>
             <version>${gitver.module-1.version}</version>
         </dependency>
         <dependency>
-            <groupId>dslynko</groupId>
+            <groupId>com.example</groupId>
             <artifactId>module-2</artifactId>
             <version>${gitver.module-2.version}</version>
         </dependency>
@@ -165,7 +167,7 @@ worktree одного репозитория, ветка определяетс�
 ```bash
 git worktree add ../project-release release-branch
 cd ../project-release
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 Если worktree создан в состоянии `detached HEAD` (частый случай в CI/CD), ветку нужно указать явно через
@@ -174,11 +176,16 @@ mvn gitver-extension:release deploy:deploy
 ### Поддержка автоматического релиза
 
 Расширение создает goal с названием `gitver-extension:release`. Допустимы варианты с группой и версией.
-Аналогично вызову `gitver-extension:prerelease-checks clean verify gitver-extension:tag`. Соответственно деплой
-в репозиторий делается отдельным goal, но его можно указывать в той же команде. Например:
+Аналогично вызову `gitver-extension:prerelease-checks clean verify gitver-extension:tag`.
+Maven выполняет все шаги для одного модуля, прежде чем перейти к следующему. Поэтому теги ставятся, только когда
+`gitver-extension:tag` дошёл до каждого модуля реактора. Если какой-то модуль упал, тегов не будет.
+Режим релиза не передаётся пользовательским свойством, поэтому тесты и вложенные сборки Maven идут как обычно.
+
+Чтобы выложить артефакты в той же команде, укажите фазу `deploy`. Тогда теги ставятся после деплоя последнего модуля,
+в том числе после плагинов, которые выгружают весь реактор в конце, например `central-publishing-maven-plugin`:
 
 ```bash
-mvn gitver-extension:release deploy:deploy
+mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
 В случае если команда выполняется в `detached HEAD` среде (например, в CI/CD), то расширение определит текущую ветку
@@ -200,7 +207,8 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
 #### gitver-extension:tag
 
 Создает из текущей версии тег с сообщением и пушит его в удаленный репозиторий. Если тег уже существует, то
-ничего не происходит. См. настройки `<tagMessage>` и `<tagFormat>`.
+ничего не происходит. Теги всех модулей ставятся, когда цель дошла до последнего модуля реактора.
+См. настройки `<tagMessage>` и `<tagFormat>`.
 
 ## Сборка
 
@@ -222,6 +230,33 @@ mvn clean verify -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-6
 
 `verify` устанавливает артефакты в локальный репозиторий перед интеграционными тестами.
 Проект собирается без предварительно установленного Gitver. Версия самой сборки задана в POM.
+
+## CI
+
+Каждый pull request и push в `main` собирает проект и прогоняет все тесты, включая интеграционные тесты на Maven 4.
+Trivy отправляет найденные уязвимости во вкладку Security и роняет сборку на критических, для которых есть исправление.
+
+## Релиз
+
+Gitver выпускает сам себя. Запустите workflow **Release** на ветке `main` во вкладке GitHub Actions.
+Workflow тестирует и устанавливает расширение, собранное из того же коммита, подключает его через
+`.mvn/extensions.xml` и выкладывает проект в режиме релиза. Минорная версия растёт от последнего тега `v*`,
+у всех модулей одна версия. Тег `v<версия>` уходит в `origin` только после того, как Maven Central опубликует артефакты.
+Правки только в `vscode`, `.github` и README новую версию не дают.
+
+Workflow нужны секреты репозитория.
+
+| Секрет | Значение |
+| --- | --- |
+| `MAVEN_CENTRAL_USERNAME` | Имя user token с [central.sonatype.com](https://central.sonatype.com/account) |
+| `MAVEN_CENTRAL_PASSWORD` | Пароль user token |
+| `GPG_PRIVATE_KEY` | Закрытый ключ в ASCII armor, которым подписываются артефакты |
+| `MAVEN_GPG_PASSPHRASE` | Пароль этого ключа |
+| `RELEASE_DEPLOY_KEY` | Закрытый SSH-ключ deploy key с правом записи. Ruleset `main` пропускает его для тегов и `.mvn/extensions.xml` |
+
+Изменения попадают в `main` только через pull request с зелёными проверками `build` и `trivy`,
+а в `release/*` — только через pull request. Force-push и удаление запрещены в обоих случаях.
+Новые ветки называются `pre-master/*`, `pre-release/*` или `release/*`.
 
 ## Устройство проекта
 

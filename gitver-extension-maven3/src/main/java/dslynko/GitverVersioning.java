@@ -35,6 +35,11 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
 
     private MavenSession session;
 
+    /**
+     * Запущена цель {@code gitver-extension:release}. Выставляет {@link GitverEventSpy} до чтения pom.
+     */
+    private volatile boolean releaseGoal;
+
     private File projectRoot;
     private Config config;
     private Git git;
@@ -67,6 +72,14 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
     /** Время изменения и размер файлов git, которые меняются вместе с HEAD и тегами: дешёвая сверка без запуска git. */
     private String gitFilesStamp;
     private List<File> gitStampFiles;
+
+    public void setReleaseGoal(boolean releaseGoal) {
+        this.releaseGoal = releaseGoal;
+    }
+
+    public boolean isReleaseGoal() {
+        return releaseGoal;
+    }
 
     @Override
     public void afterSessionStart(MavenSession session) {
@@ -136,6 +149,9 @@ public final class GitverVersioning extends AbstractMavenLifecycleParticipant {
             git = new Git(model.getPomFile());
             sessionConfig = ConfigUtils.readSessionConfig(
                 SessionProperties.getUserProperties(session), SessionProperties.getSystemProperties(session), git);
+            if (releaseGoal) {
+                sessionConfig.setRelease(true);
+            }
             config = ConfigUtils.readXmlConfig(sessionConfig, projectRoot);
             modulesTraverser = new GitverMavenModulesTraverser(projectRoot, git, config);
         }

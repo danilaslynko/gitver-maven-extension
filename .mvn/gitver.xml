@@ -1,0 +1,16 @@
+<config>
+    <!-- Применяются все подходящие правила по порядку: main снимает запрет, заданный для всех веток.
+         Релизы выпускает только workflow release.yml -->
+    <branch pattern=".*">
+        <strategy>MINOR</strategy>
+        <forbidRelease/>
+    </branch>
+    <branch pattern="main">
+        <forbidRelease>false</forbidRelease>
+    </branch>
+
+    <uniVersion/>
+    <tagFormat>v${version}</tagFormat>
+    <tagMessage>ci: release ${version}</tagMessage>
+    <excludePaths>.github, .mvn/extensions.xml, vscode, README.md, README.ru.md, CLAUDE.md</excludePaths>
+</config>

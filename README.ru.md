@@ -157,6 +157,41 @@ Gitver предоставляет вычисленную версию корня
 - `${build.timestamp.iso.utc}` - время сборки в ISO формате в UTC
 - `${build.timestamp.iso.local}` - время сборки в ISO формате в локальном часовом поясе
 
+### Определение ветки
+
+Правила ветки из `.mvn/gitver.xml` выбираются по ветке, которую GitVer ищет в таком порядке:
+
+1. Текущая ветка из Git.
+2. Во время rebase — ветка, которую перебазируют.
+3. На `detached HEAD` — свойство `-Dgitver-extension.branch=<branch>` или переменная окружения `GITVER_EXTENSION_BRANCH`.
+4. На `detached HEAD` — переменные окружения поддерживаемого CI.
+
+Если ни один источник не дал ветку, сборка падает. В сборке pull/merge request берётся ветка-источник, а не целевая:
+сборка получает правила feature-ветки и не может выпустить релиз по правилам `main`.
+
+| CI | Признак | Сборка ветки | Сборка pull/merge request | Сборка тега |
+|---|---|---|---|---|
+| GitHub Actions | `GITHUB_ACTIONS` | `GITHUB_REF` (`refs/heads/*`) | `GITHUB_HEAD_REF` | `GITHUB_REF` (`refs/tags/*`) |
+| GitLab CI | `GITLAB_CI` | `CI_COMMIT_BRANCH` | `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME`, `CI_EXTERNAL_PULL_REQUEST_SOURCE_BRANCH_NAME` | `CI_COMMIT_TAG` |
+| Jenkins | `JENKINS_URL` или `JENKINS_HOME` | `BRANCH_NAME`, `GIT_LOCAL_BRANCH`, `GIT_BRANCH` без префикса remote | `CHANGE_BRANCH` | `TAG_NAME` |
+| CircleCI | `CIRCLECI` | `CIRCLE_BRANCH` | `CIRCLE_BRANCH` | `CIRCLE_TAG` |
+| Bitbucket Pipelines | `BITBUCKET_BUILD_NUMBER` | `BITBUCKET_BRANCH` | `BITBUCKET_BRANCH` | `BITBUCKET_TAG` |
+| Azure Pipelines | `TF_BUILD` или `BUILD_BUILDID` | `BUILD_SOURCEBRANCH` (`refs/heads/*`) | `SYSTEM_PULLREQUEST_SOURCEBRANCH` | `BUILD_SOURCEBRANCH` (`refs/tags/*`) |
+| Travis CI | `TRAVIS` | `TRAVIS_BRANCH` | `TRAVIS_PULL_REQUEST_BRANCH` | `TRAVIS_TAG` |
+| Buildkite | `BUILDKITE` | `BUILDKITE_BRANCH` | `BUILDKITE_BRANCH` | `BUILDKITE_TAG` |
+
+Тег не принадлежит ветке, поэтому в сборке тега GitVer падает и просит указать `-Dgitver-extension.branch`.
+Значения, которые не являются веткой, GitVer пропускает: `refs/pull/12/merge` у GitHub и Azure, `PR-12` у Jenkins.
+`BUILD_SOURCEBRANCHNAME` не используется: Azure кладёт туда только последний сегмент, из `feature/tools` получается `tools`.
+
+TeamCity по умолчанию не передаёт ветку в окружение сборки. Добавьте в конфигурацию сборки переменную окружения
+`env.GITVER_EXTENSION_BRANCH` со значением `%teamcity.build.branch%`.
+
+В лог пишется, откуда взята ветка, например
+`gitver: detached HEAD, branch from CI ci=GitHub Actions variable=GITHUB_HEAD_REF branch=feature/x`.
+Отключить определение по CI можно свойством `-Dgitver-extension.ciBranchDetection=false`
+или переменной `GITVER_EXTENSION_CIBRANCHDETECTION=false`.
+
 ### Поддержка git worktree
 
 Расширение работает как в основном рабочем каталоге репозитория, так и в связанных `git worktree` — в них `.git`
@@ -170,8 +205,8 @@ cd ../project-release
 mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
-Если worktree создан в состоянии `detached HEAD` (частый случай в CI/CD), ветку нужно указать явно через
-`-Dgitver-extension.branch=<branch>`.
+Если worktree создан в состоянии `detached HEAD`, ветка берётся из свойства или окружения CI,
+см. [Определение ветки](#определение-ветки).
 
 ### Поддержка автоматического релиза
 
@@ -188,8 +223,7 @@ Maven выполняет все шаги для одного модуля, пр�
 mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
-В случае если команда выполняется в `detached HEAD` среде (например, в CI/CD), то расширение определит текущую ветку
-как HEAD. Однако если поведение не устраивает, то можно явно указать желаемую ветку с помощью -D параметра:
+На `detached HEAD` вне поддерживаемого CI или в сборке тега укажите ветку, чьи правила нужно применить:
 ```bash
 mvn gitver-extension:release -Dgitver-extension.branch=master
 ```

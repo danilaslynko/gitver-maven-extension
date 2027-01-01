@@ -166,6 +166,41 @@ Use these placeholders in `<buildMetaFormat>`.
 | `${build.timestamp.iso.utc}` | ISO build time in UTC |
 | `${build.timestamp.iso.local}` | ISO build time in the local time zone |
 
+## Branch detection
+
+GitVer picks the branch rules from `.mvn/gitver.xml` in this order.
+
+1. The checked-out branch, taken from Git.
+2. During a rebase, the branch being rebased.
+3. On a detached HEAD, the `-Dgitver-extension.branch=<branch>` property or the `GITVER_EXTENSION_BRANCH` environment variable.
+4. On a detached HEAD, the environment variables of a supported CI server.
+
+If none of them gives a branch, the build fails. In pull request builds GitVer uses the source branch, not the target:
+the build gets the rules of the feature branch and cannot release with the rules of `main`.
+
+| CI | Detected by | Branch build | Pull/merge request build | Tag build |
+|---|---|---|---|---|
+| GitHub Actions | `GITHUB_ACTIONS` | `GITHUB_REF` (`refs/heads/*`) | `GITHUB_HEAD_REF` | `GITHUB_REF` (`refs/tags/*`) |
+| GitLab CI | `GITLAB_CI` | `CI_COMMIT_BRANCH` | `CI_MERGE_REQUEST_SOURCE_BRANCH_NAME`, `CI_EXTERNAL_PULL_REQUEST_SOURCE_BRANCH_NAME` | `CI_COMMIT_TAG` |
+| Jenkins | `JENKINS_URL` or `JENKINS_HOME` | `BRANCH_NAME`, `GIT_LOCAL_BRANCH`, `GIT_BRANCH` without the remote prefix | `CHANGE_BRANCH` | `TAG_NAME` |
+| CircleCI | `CIRCLECI` | `CIRCLE_BRANCH` | `CIRCLE_BRANCH` | `CIRCLE_TAG` |
+| Bitbucket Pipelines | `BITBUCKET_BUILD_NUMBER` | `BITBUCKET_BRANCH` | `BITBUCKET_BRANCH` | `BITBUCKET_TAG` |
+| Azure Pipelines | `TF_BUILD` or `BUILD_BUILDID` | `BUILD_SOURCEBRANCH` (`refs/heads/*`) | `SYSTEM_PULLREQUEST_SOURCEBRANCH` | `BUILD_SOURCEBRANCH` (`refs/tags/*`) |
+| Travis CI | `TRAVIS` | `TRAVIS_BRANCH` | `TRAVIS_PULL_REQUEST_BRANCH` | `TRAVIS_TAG` |
+| Buildkite | `BUILDKITE` | `BUILDKITE_BRANCH` | `BUILDKITE_BRANCH` | `BUILDKITE_TAG` |
+
+A tag belongs to no branch, so in a tag build GitVer fails and asks for `-Dgitver-extension.branch`.
+GitVer ignores values that are not branches, such as `refs/pull/12/merge` on GitHub and Azure, or `PR-12` in Jenkins.
+It does not use `BUILD_SOURCEBRANCHNAME`, because Azure puts only the last segment there: `feature/tools` becomes `tools`.
+
+TeamCity does not pass the branch to the build environment by default. Add the environment variable
+`env.GITVER_EXTENSION_BRANCH` with the value `%teamcity.build.branch%` to the build configuration.
+
+The log shows where the branch came from, for example
+`gitver: detached HEAD, branch from CI ci=GitHub Actions variable=GITHUB_HEAD_REF branch=feature/x`.
+To turn off CI detection, pass `-Dgitver-extension.ciBranchDetection=false`
+or set `GITVER_EXTENSION_CIBRANCHDETECTION=false`.
+
 ## Git worktrees
 
 GitVer supports the main checkout and linked worktrees, where `.git` is a file pointing to
@@ -178,7 +213,7 @@ cd ../project-release
 mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
-For a detached HEAD, specify the branch with `-Dgitver-extension.branch=<branch>`.
+On a detached HEAD, GitVer takes the branch from a property or the CI environment, see [Branch detection](#branch-detection).
 
 ## Releases
 
@@ -203,7 +238,7 @@ including plugins that upload the whole reactor at the end, such as `central-pub
 mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=deploy
 ```
 
-For CI builds with a detached HEAD, pass the branch whose rules should apply.
+On a detached HEAD outside a supported CI, or in a tag build, pass the branch whose rules should apply.
 
 ```bash
 mvn gitver-extension:release -Dgitver-extension.branch=master

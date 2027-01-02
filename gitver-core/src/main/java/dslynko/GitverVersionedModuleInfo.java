@@ -148,14 +148,23 @@ public class GitverVersionedModuleInfo {
         regex.append(Pattern.quote(remainingText));
         var pattern = Pattern.compile(regex.toString());
 
-        if (!pattern.namedGroups().containsKey("version") &&
-                !pattern.namedGroups().containsKey("versionMajor") &&
-                !pattern.namedGroups().containsKey("versionMinor") &&
-                !pattern.namedGroups().containsKey("versionPatch")) {
+        if (!hasNamedGroup(pattern, "version") &&
+                !hasNamedGroup(pattern, "versionMajor") &&
+                !hasNamedGroup(pattern, "versionMinor") &&
+                !hasNamedGroup(pattern, "versionPatch")) {
             throw new RuntimeException("No version info in format");
         }
 
         return pattern;
+    }
+
+    /**
+     * Replacement for {@code Pattern.namedGroups()}, which is missing before Java 20. The pattern is
+     * built by {@link #convertFormatToPattern} from quoted literals and known groups, so looking up
+     * the group declaration in the pattern text is enough.
+     */
+    private static boolean hasNamedGroup(Pattern pattern, String name) {
+        return pattern.pattern().contains("(?<" + name + ">");
     }
 
     public static Version tryParseVersion(Pattern pattern, String str) {
@@ -163,7 +172,7 @@ public class GitverVersionedModuleInfo {
         if (!m.matches())
             return null;
 
-        if (m.namedGroups().containsKey("version")) {
+        if (hasNamedGroup(pattern, "version")) {
             var version = m.group("version");
             return Version.parse(version);
         }
@@ -173,31 +182,31 @@ public class GitverVersionedModuleInfo {
         var patch = 0;
         String prerelease = null;
         String build = null;
-        if (m.namedGroups().containsKey("versionMajor")) {
+        if (hasNamedGroup(pattern, "versionMajor")) {
             var group = m.group("versionMajor");
             if (StringUtils.isNotEmpty(group)) {
                 major = Integer.parseInt(group);
             }
         }
-        if (m.namedGroups().containsKey("versionMinor")) {
+        if (hasNamedGroup(pattern, "versionMinor")) {
             var group = m.group("versionMinor");
             if (StringUtils.isNotEmpty(group)) {
                 minor = Integer.parseInt(group);
             }
         }
-        if (m.namedGroups().containsKey("versionPatch")) {
+        if (hasNamedGroup(pattern, "versionPatch")) {
             var group = m.group("versionPatch");
             if (StringUtils.isNotEmpty(group)) {
                 patch = Integer.parseInt(group);
             }
         }
-        if (m.namedGroups().containsKey("versionPrerelease")) {
+        if (hasNamedGroup(pattern, "versionPrerelease")) {
             prerelease = m.group("versionPrerelease");
             if (prerelease != null && prerelease.isBlank()) {
                 prerelease = null;
             }
         }
-        if (m.namedGroups().containsKey("versionBuild")) {
+        if (hasNamedGroup(pattern, "versionBuild")) {
             build = m.group("versionBuild");
             if (build != null && build.isBlank()) {
                 build = null;

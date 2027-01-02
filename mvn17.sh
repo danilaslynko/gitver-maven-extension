@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-# Find Java 21+ in PATH — picks the lowest version >= 21
+# Find Java 17+ in PATH — picks the lowest version >= 17
 find_java() {
     best_home=""
     best_ver=0
@@ -12,12 +12,12 @@ find_java() {
         [ -x "$java_bin" ] || continue
         ver="$("$java_bin" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1)"
         [ -z "$ver" ] && continue
-        if [ "$ver" -ge 21 ] 2>/dev/null; then
-            if [ "$best_ver" -lt 21 ] || [ "$ver" -lt "$best_ver" ]; then
+        if [ "$ver" -ge 17 ] 2>/dev/null; then
+            if [ "$best_ver" -lt 17 ] || [ "$ver" -lt "$best_ver" ]; then
                 best_ver="$ver"
                 best_home="$(dirname "$dir")"
             fi
-            [ "$ver" -eq 21 ] && break
+            [ "$ver" -eq 17 ] && break
         fi
     done
 
@@ -27,7 +27,7 @@ find_java() {
 JAVA_HOME="$(find_java)"
 
 if [ -z "$JAVA_HOME" ]; then
-    echo "ERROR: No Java >= 21 found in PATH" >&2
+    echo "ERROR: No Java >= 17 found in PATH" >&2
     exit 1
 fi
 

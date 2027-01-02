@@ -14,17 +14,17 @@ foreach ($dir in ($env:PATH -split ';' | Where-Object { $_ -ne '' })) {
         [int]$_.Matches[0].Groups[1].Value
     } | Select-Object -First 1
 
-    if ($null -eq $ver -or $ver -lt 21) { continue }
+    if ($null -eq $ver -or $ver -lt 17) { continue }
 
     if ($null -eq $bestHome -or $ver -lt $bestVer) {
         $bestVer = $ver
         $bestHome = (Get-Item $dir).Parent.FullName
     }
-    if ($ver -eq 21) { break }
+    if ($ver -eq 17) { break }
 }
 
 if ($null -eq $bestHome) {
-    Write-Error "ERROR: No Java >= 21 found in PATH"
+    Write-Error "ERROR: No Java >= 17 found in PATH"
     exit 1
 }
 

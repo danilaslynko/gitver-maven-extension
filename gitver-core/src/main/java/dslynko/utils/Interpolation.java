@@ -23,11 +23,15 @@ public class Interpolation {
     }
 
     public static ValueSource getValueSource(Object obj) {
-        return switch (obj) {
-            case ValueSource vs -> vs;
-            case Map<?,?> map -> new MapBasedValueSource(map);
-            case null -> new MapBasedValueSource(Map.of());
-            default -> new ObjectBasedValueSource(obj);
-        };
+        if (obj == null) {
+            return new MapBasedValueSource(Map.of());
+        }
+        if (obj instanceof ValueSource vs) {
+            return vs;
+        }
+        if (obj instanceof Map<?, ?> map) {
+            return new MapBasedValueSource(map);
+        }
+        return new ObjectBasedValueSource(obj);
     }
 }

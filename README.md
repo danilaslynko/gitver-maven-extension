@@ -13,7 +13,7 @@ and [axion-release-plugin](https://github.com/allegro/axion-release-plugin).
 
 ## Getting started
 
-GitVer 2.x requires JDK 21 and is published to Maven Central. Use the latest version from the badge above.
+GitVer 2.x requires JDK 17 or newer and is published to Maven Central. Use the latest version from the badge above.
 Choose one artifact for the Maven version that runs your build.
 
 | Maven | Artifact | Tested with |
@@ -217,7 +217,7 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
 
 ## Building GitVer
 
-Use Maven 3.9.12 and JDK 21 to build GitVer itself. Configure Git's `user.name` and `user.email`
+Use Maven 3.9.12 and JDK 17 or newer to build GitVer itself. Configure Git's `user.name` and `user.email`
 so the tests can create commits in temporary repositories. Release tests use a local `origin`.
 Integration tests allow only the Git file protocol. The project's own version is defined
 in its POM, so the first build requires no previous GitVer installation.

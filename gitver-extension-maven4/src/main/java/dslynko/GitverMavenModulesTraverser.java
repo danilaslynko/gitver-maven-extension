@@ -128,7 +128,7 @@ public class GitverMavenModulesTraverser {
                     .filter(model -> model.getArtifactId().equals(dependency.getArtifactId()))
                     .toList();
             if (candidates.size() == 1) {
-                return GroupArtifactVersion.of(candidates.getFirst()).getShort();
+                return GroupArtifactVersion.of(candidates.get(0)).getShort();
             }
         }
         return Interpolation.interpolate(GroupArtifactVersion.of(dependency).getShort(), properties);

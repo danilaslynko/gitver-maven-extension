@@ -41,7 +41,7 @@ class ConfigXmlReaderTest {
 
         assertThat(root.getBranch()).extracting(BranchXml::getPatterns)
                 .containsExactly(List.of("main", "release/.*"), List.of(".*"));
-        var main = root.getBranch().getFirst().getConfig();
+        var main = root.getBranch().get(0).getConfig();
         assertThat(main.getStrategy()).isEqualTo(IncrementStrategy.MINOR);
         assertThat(main.getSnapshotSuffix()).isEmpty();
         assertThat(main.getTagFormat()).isEqualTo("${artifactId}-${version}");

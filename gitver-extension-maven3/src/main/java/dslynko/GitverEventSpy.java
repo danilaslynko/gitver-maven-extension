@@ -43,45 +43,44 @@ public class GitverEventSpy extends AbstractEventSpy {
         );
     }
 
+    private static String last(List<String> goals) {
+        return goals.get(goals.size() - 1);
+    }
+
     @Override
     public void onEvent(Object event) {
-        switch (event) {
-            case MavenExecutionRequest executionRequest -> {
-                var goals = new ArrayList<String>();
-                var release = false;
-                for (var goal : executionRequest.getGoals()) {
-                    if (RELEASE_GOALS.contains(goal)) {
-                        release = true;
-                        var releaseLifecycleGoal = SessionProperties.getProperty(executionRequest, ConfigUtils.GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY);
-                        goals.add(PRE_RELEASE_CHECKS_GOALS.getLast());
-                        goals.add("clean");
-                        goals.add(Objects.toString(releaseLifecycleGoal, "verify"));
-                        goals.add(TAG_GOALS.getLast());
-                    } else if (TAG_GOALS.contains(goal)) {
-                        goals.add(TAG_GOALS.getLast());
-                    } else if (PRE_RELEASE_CHECKS_GOALS.contains(goal)) {
-                        goals.add(PRE_RELEASE_CHECKS_GOALS.getLast());
-                    } else {
-                        goals.add(goal);
-                    }
+        if (event instanceof MavenExecutionRequest executionRequest) {
+            var goals = new ArrayList<String>();
+            var release = false;
+            for (var goal : executionRequest.getGoals()) {
+                if (RELEASE_GOALS.contains(goal)) {
+                    release = true;
+                    var releaseLifecycleGoal = SessionProperties.getProperty(executionRequest, ConfigUtils.GITVER_RELEASE_LIFECYCLE_GOAL_PROPERTY);
+                    goals.add(last(PRE_RELEASE_CHECKS_GOALS));
+                    goals.add("clean");
+                    goals.add(Objects.toString(releaseLifecycleGoal, "verify"));
+                    goals.add(last(TAG_GOALS));
+                } else if (TAG_GOALS.contains(goal)) {
+                    goals.add(last(TAG_GOALS));
+                } else if (PRE_RELEASE_CHECKS_GOALS.contains(goal)) {
+                    goals.add(last(PRE_RELEASE_CHECKS_GOALS));
+                } else {
+                    goals.add(goal);
                 }
-                executionRequest.setGoals(goals);
-                // Не пользовательским свойством: Maven передал бы его в JVM тестов и во вложенные сборки
-                versioning.setReleaseGoal(release);
             }
-            case ExecutionEvent executionEvent when executionEvent.getType() == ExecutionEvent.Type.ProjectStarted -> {
-                var project = executionEvent.getProject();
-                var managedModule = versioning.getManagedModule(project.getModel());
-                if (managedModule != null) {
-                    var gitverPom = new File(project.getBasedir(), GitverVersioning.GITVER_POM_FILENAME);
-                    project.setFile(gitverPom);
-                    project.getModel().setPomFile(gitverPom);
-                    project.getOriginalModel().setPomFile(gitverPom);
-                }
-                shareContext(project, managedModule);
+            executionRequest.setGoals(goals);
+            // Не пользовательским свойством: Maven передал бы его в JVM тестов и во вложенные сборки
+            versioning.setReleaseGoal(release);
+        } else if (event instanceof ExecutionEvent executionEvent && executionEvent.getType() == ExecutionEvent.Type.ProjectStarted) {
+            var project = executionEvent.getProject();
+            var managedModule = versioning.getManagedModule(project.getModel());
+            if (managedModule != null) {
+                var gitverPom = new File(project.getBasedir(), GitverVersioning.GITVER_POM_FILENAME);
+                project.setFile(gitverPom);
+                project.getModel().setPomFile(gitverPom);
+                project.getOriginalModel().setPomFile(gitverPom);
             }
-            default -> {
-            }
+            shareContext(project, managedModule);
         }
     }
 

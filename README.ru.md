@@ -26,7 +26,7 @@
 | 3 | `io.github.danilaslynko:gitver-extension-maven3` | 3.9.12 |
 | 4 (экспериментально) | `io.github.danilaslynko:gitver-extension-maven4` | 4.0.0-rc-6 с POM 4.1.0 |
 
-Требуется JDK 21. Расширения опубликованы в Maven Central, последняя версия указана на значке выше.
+Требуется JDK 17 или новее. Расширения опубликованы в Maven Central, последняя версия указана на значке выше.
 При переходе с 1.x замените `gitver-extension` в `.mvn/extensions.xml` на нужный артефакт
 и обновите версию. Формат `.mvn/gitver.xml` и короткие команды не изменились.
 Для Maven 4 в примере замените окончание `-maven3` на `-maven4`.
@@ -212,7 +212,7 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
 
 ## Сборка
 
-Соберите проект с Maven 3.9.12 и JDK 21. Для тестов нужен Git с настроенными
+Соберите проект с Maven 3.9.12 и JDK 17 или новее. Для тестов нужен Git с настроенными
 `user.name` и `user.email`. Для тестов релиза создаются временные репозитории с локальным `origin`.
 В интеграционных тестах Git использует только файловый протокол.
 

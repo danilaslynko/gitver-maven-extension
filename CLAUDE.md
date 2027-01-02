@@ -5,24 +5,24 @@ See `README.md` for configuration, placeholders, and user-facing behaviour.
 
 ## Commands
 
-Requires JDK 21 and Maven 3.9.12. `./mvn21.sh` (`.\mvn21.ps1` on Windows) finds a suitable JDK in `PATH`
+Requires JDK 17+ and Maven 3.9.12. `./mvn17.sh` (`.\mvn17.ps1` on Windows) finds a suitable JDK in `PATH`
 and passes its arguments to `mvn`.
 
 ```bash
 # Everything: unit tests and Maven 3 integration tests
-./mvn21.sh clean install
+./mvn17.sh clean install
 
 # The same plus Maven 4 integration tests, which are skipped without maven4.home
-./mvn21.sh clean install -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-6
+./mvn17.sh clean install -Dmaven4.home=/path/to/apache-maven-4.0.0-rc-6
 
 # One adapter with the core
-./mvn21.sh -pl gitver-extension-maven3 -am verify
+./mvn17.sh -pl gitver-extension-maven3 -am verify
 
 # One unit test class
-./mvn21.sh -pl gitver-core test -Dtest=GitTest
+./mvn17.sh -pl gitver-core test -Dtest=GitTest
 
 # One integration test class
-./mvn21.sh -pl gitver-extension-maven3 -am verify -Dit.test=GitverExtensionUniVersionIT
+./mvn17.sh -pl gitver-extension-maven3 -am verify -Dit.test=GitverExtensionUniVersionIT
 ```
 
 ## Architecture

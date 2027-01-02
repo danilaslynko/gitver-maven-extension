@@ -56,6 +56,10 @@ public class GitverUniModuleVersionProcessor {
     }
 
     public Map<String, GitverVersionedModuleInfo> processModules() {
+        if (git.isShallow()) {
+            log.warn("Shallow clone, versions may be calculated from incomplete history. "
+                    + "Fetch it with 'git fetch --unshallow --tags' root={}", git.getRoot());
+        }
         var versionedModules = new HashMap<String, GitverVersionedModuleInfo>();
         var versionedRoot = computeRootVersion();
         modules.forEach((gav, module) -> versionedModules.put(gav, versionedRoot.withModule(module)));

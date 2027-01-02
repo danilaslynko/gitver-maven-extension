@@ -202,13 +202,85 @@ mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
 
 #### gitver-extension:prerelease-checks
 
-Проверяет что в репозитории нет незакомиченных изменений. Неотслеживаемые файлы не учитываются.
+Проверяет что в репозитории нет незакомиченных изменений и что это не [shallow clone](#shallow-clone-в-ci).
+Неотслеживаемые файлы не учитываются.
 
 #### gitver-extension:tag
 
 Создает из текущей версии тег с сообщением и пушит его в удаленный репозиторий. Если тег уже существует, то
 ничего не происходит. Теги всех модулей ставятся, когда цель дошла до последнего модуля реактора.
 См. настройки `<tagMessage>` и `<tagFormat>`.
+
+### Shallow clone в CI
+
+Gitver нужны история коммитов и теги собираемой ветки. Он берёт самый новый релизный тег, достижимый из HEAD,
+сравнивает его с последним коммитом каждого модуля и считает коммиты для стратегий `*_COMMIT_DISTANCE`.
+Многие CI по умолчанию клонируют только последние коммиты и не забирают теги.
+
+В shallow clone Gitver видит только теги внутри скачанной истории. Модуль, чей последний релизный тег остался
+за её границей, выглядит так, будто релизов не было, и его версия начинается с `0.1.0`, а с `PATCH_COMMIT_DISTANCE`
+с `0.0.1`. Расстояние в коммитах считается только по скачанным коммитам. Теги без истории тоже не помогают:
+Gitver не может проверить, достижим ли тег из HEAD. Если релизные теги попали в скачанную историю, версии верны.
+При раздельных версиях это нужно для каждого модуля, в том числе давно не менявшегося.
+
+На shallow-репозитории Gitver пишет предупреждение в лог. `gitver-extension:release` на нём падает,
+а `gitver-extension:tag` отказывается ставить теги. Иначе релиз выпустил бы `0.1.0` и запушил его теги,
+а они как самые новые стали бы основой версий и в полных клонах.
+
+Настройте в CI полную историю и теги.
+
+GitHub Actions: `actions/checkout` по умолчанию скачивает один коммит без тегов. `fetch-depth: 0` скачивает
+всю историю всех веток и теги. Если сборка оставляет ограниченную глубину, добавьте `fetch-tags: true`,
+иначе тегов не будет совсем.
+
+```yaml
+- uses: actions/checkout@v5
+  with:
+    fetch-depth: 0
+```
+
+GitLab CI: новые проекты клонируют 20 коммитов. Задайте `GIT_DEPTH` равным `0` или очистите поле
+**Git shallow clone** в **Settings > CI/CD > General pipelines**.
+
+```yaml
+variables:
+  GIT_DEPTH: 0
+```
+
+Jenkins: отключите shallow clone и оставьте теги в настройках клонирования Git plugin, в **Advanced clone behaviours**
+задачи или в шаге `checkout` пайплайна. Jenkins переключается на `detached HEAD`, поэтому ветку передайте явно.
+
+```groovy
+checkout([$class: 'GitSCM',
+          branches: [[name: 'master']],
+          extensions: [[$class: 'CloneOption', shallow: false, noTags: false, timeout: 30]],
+          userRemoteConfigs: [[credentialsId: 'git-credentials', url: 'ssh://git@example.com/project.git']]])
+sh 'mvn -Dgitver-extension.branch=master gitver-extension:release'
+```
+
+Bitbucket Pipelines: клонируйте всю историю.
+
+```yaml
+clone:
+  depth: full
+```
+
+Azure Pipelines: новые пайплайны могут скачивать один коммит без тегов.
+
+```yaml
+steps:
+- checkout: self
+  fetchDepth: 0
+  fetchTags: true
+```
+
+Если репозиторий уже склонирован как shallow, докачайте историю и теги перед запуском Maven.
+
+```bash
+if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+    git fetch --unshallow --tags
+fi
+```
 
 ## Сборка
 

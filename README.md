@@ -185,7 +185,7 @@ For a detached HEAD, specify the branch with `-Dgitver-extension.branch=<branch>
 The `gitver-extension:release` goal enables release mode and runs these steps in order.
 
 1. `gitver-extension:prerelease-checks` checks the branch policy and fails if tracked files
-   have uncommitted changes. Untracked files are ignored.
+   have uncommitted changes or the repository is a [shallow clone](#shallow-clones-in-ci). Untracked files are ignored.
 2. `clean` removes the previous build output.
 3. `verify` builds and verifies the project.
 4. `gitver-extension:tag` creates an annotated tag using `<tagFormat>` and `<tagMessage>`
@@ -213,6 +213,78 @@ To stop the build phase at `package` before tagging, override the default `verif
 
 ```bash
 mvn gitver-extension:release -Dgitver-extension.releaseLifecycleGoal=package
+```
+
+## Shallow clones in CI
+
+GitVer needs the commit history and the tags of the branch it builds. It takes the newest release tag
+reachable from HEAD, compares it with the last commit of each module, and counts commits for the
+`*_COMMIT_DISTANCE` strategies. Many CI systems clone only the last commits and skip tags by default.
+
+In a shallow clone, GitVer sees only the tags inside the fetched history. A module whose last release tag is
+beyond that history looks as if it was never released, and its version starts from `0.1.0`, or `0.0.1` with
+`PATCH_COMMIT_DISTANCE`. Commit distances count only the fetched commits. Fetching tags without the history
+does not help either, because GitVer cannot tell whether a tag is reachable from HEAD. When the release tags
+are inside the fetched history, the versions are correct. With separate versions, this must hold for each module,
+including modules that have not changed for a long time.
+
+GitVer logs a warning when the repository is shallow. `gitver-extension:release` fails in such a repository and
+`gitver-extension:tag` refuses to create tags. Otherwise a release would publish `0.1.0` and push its tags, which,
+as the newest ones, would also become the base for versions in full clones.
+
+Fetch the full history and the tags in your CI.
+
+GitHub Actions: `actions/checkout` fetches one commit and no tags by default. `fetch-depth: 0` fetches all history
+for all branches and tags. If a build keeps a limited depth, add `fetch-tags: true`, otherwise it has no tags at all.
+
+```yaml
+- uses: actions/checkout@v5
+  with:
+    fetch-depth: 0
+```
+
+GitLab CI: new projects clone 20 commits. Set `GIT_DEPTH` to `0`, or clear the **Git shallow clone** field in
+**Settings > CI/CD > General pipelines**.
+
+```yaml
+variables:
+  GIT_DEPTH: 0
+```
+
+Jenkins: disable shallow clone and keep tags in the Git plugin's clone options, either in the job's
+**Advanced clone behaviours** or in the pipeline's `checkout` step. Jenkins checks out a detached HEAD,
+so pass the branch explicitly.
+
+```groovy
+checkout([$class: 'GitSCM',
+          branches: [[name: 'master']],
+          extensions: [[$class: 'CloneOption', shallow: false, noTags: false, timeout: 30]],
+          userRemoteConfigs: [[credentialsId: 'git-credentials', url: 'ssh://git@example.com/project.git']]])
+sh 'mvn -Dgitver-extension.branch=master gitver-extension:release'
+```
+
+Bitbucket Pipelines: clone the full history.
+
+```yaml
+clone:
+  depth: full
+```
+
+Azure Pipelines: new pipelines may use a shallow fetch of one commit without tags.
+
+```yaml
+steps:
+- checkout: self
+  fetchDepth: 0
+  fetchTags: true
+```
+
+If the repository is already a shallow clone, fetch the missing history and tags before running Maven.
+
+```bash
+if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+    git fetch --unshallow --tags
+fi
 ```
 
 ## Building GitVer

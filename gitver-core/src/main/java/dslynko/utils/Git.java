@@ -113,6 +113,14 @@ public class Git {
                 "refs/tags", "--merged");
     }
 
+    /**
+     * Shallow clone хранит историю не до конца: теги и коммиты за её границей не видны, поэтому версии считаются
+     * от неполной истории.
+     */
+    public boolean isShallow() {
+        return "true".equals(executeAndGetOutput("rev-parse", "--is-shallow-repository").trim());
+    }
+
     public String executeAndGetOutput(String... args) {
         var sb = new StringBuilder();
         consumeLines(line -> {

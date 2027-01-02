@@ -74,8 +74,15 @@ When you fix one, check whether the other needs the same change. Code that does 
   must run sequentially. Do not speed them up with `forkCount` or parallel execution, reduce the number of Maven runs instead.
 - For releases in integration tests, pass `-Dgitver-extension.releaseLifecycleGoal=validate` unless the test needs
   a later phase.
+- Assert exact values: `isEqualTo`, `hasMessage`, `hasValue`. Do not use `contains`, `hasMessageContaining`,
+  `startsWith`, or other partial matches: they pass when the rest of the value is wrong.
 - Integration tests use the extension from the local Maven repository. `verify` installs it there before they run,
   but running `failsafe:integration-test` directly tests whatever was installed last.
+
+## Git
+
+- One pull request is one commit. Fold review fixes into it with `git commit --amend`, or `git reset --soft` onto
+  the merge base, and update the branch with `git push --force-with-lease`.
 
 ## Code Style
 

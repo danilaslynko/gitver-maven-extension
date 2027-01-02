@@ -153,6 +153,10 @@ public class GitverSeparateModuleVersionProcessor {
     }
 
     public Map<String, GitverVersionedModuleInfo> processModules() {
+        if (git.isShallow()) {
+            log.warn("Shallow clone, versions may be calculated from incomplete history. "
+                    + "Fetch it with 'git fetch --unshallow --tags' root={}", git.getRoot());
+        }
         var managed = new HashMap<String, GitverVersionedModuleInfo>();
         modules.forEach((gav, model) -> computeModuleVersion(gav, model, managed));
         return managed;
